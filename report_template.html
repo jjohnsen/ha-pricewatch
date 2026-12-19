@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prisoversikt</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-0: #f7f7f5;
+    --surface-1: #ffffff;
+    --border: #e4e4e0;
+    --grid: #ececea;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --series-1: #257de0;
+    --avail: #9dc8f7;
+    --nopris: #c9c9c4;
+    --row-hover: #f1f6fd;
+    --good: #0b7a24;
+    --muted-bg: #efefed;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-0: #121212;
+      --surface-1: #191919;
+      --border: #2e2e2e;
+      --grid: #2a2a2a;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --series-1: #338ced;
+      --avail: #1757ac;
+      --nopris: #4a4a4a;
+      --row-hover: #1f2733;
+      --good: #4cc463;
+      --muted-bg: #262626;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--surface-0); color: var(--text-primary);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 64px; }
+  header h1 { font-size: 24px; margin: 0 0 4px; }
+  header p { margin: 0; color: var(--text-secondary); }
+  .controls { display: flex; gap: 16px; align-items: center; margin: 20px 0 8px; flex-wrap: wrap; }
+  .controls input[type=search] {
+    padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; min-width: 260px;
+    background: var(--surface-1); color: var(--text-primary); font: inherit;
+  }
+  .controls label { color: var(--text-secondary); display: flex; gap: 6px; align-items: center; }
+  nav.toc { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; }
+  nav.toc a {
+    padding: 4px 10px; border-radius: 999px; background: var(--muted-bg); color: var(--text-primary);
+    text-decoration: none; font-size: 13px;
+  }
+  section { margin-top: 36px; }
+  section h2 { font-size: 18px; margin: 0; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  section h2 .count { font-size: 13px; font-weight: 400; color: var(--text-secondary); }
+  section h2 a { font-size: 13px; font-weight: 400; color: var(--series-1); }
+  .meta { color: var(--text-secondary); font-size: 12px; margin: 2px 0 10px; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  td.name { white-space: normal; min-width: 260px; }
+  th.num, td.num { text-align: right; }
+  tbody tr:last-child td { border-bottom: none; }
+  th {
+    font-size: 12px; font-weight: 600; color: var(--text-secondary); background: var(--surface-1);
+    position: sticky; top: 0; user-select: none;
+  }
+  th button {
+    all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center;
+  }
+  th button:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; border-radius: 3px; }
+  th .arrow { opacity: .35; font-size: 10px; }
+  th[aria-sort] .arrow { opacity: 1; color: var(--text-primary); }
+  tbody tr { cursor: default; }
+  tbody tr:hover, tbody tr.pinned { background: var(--row-hover); }
+  a.model { color: var(--series-1); text-decoration: none; }
+  a.model:hover { text-decoration: underline; }
+  .model { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; }
+  .badge {
+    display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px;
+    background: var(--muted-bg); color: var(--text-secondary); vertical-align: 1px;
+  }
+  tr.gone td:not(.name) { color: var(--text-secondary); }
+  .low { color: var(--good); font-weight: 600; }
+  .dash { color: var(--text-secondary); }
+  .empty { padding: 16px; color: var(--text-secondary); }
+
+  #tip {
+    position: fixed; z-index: 10; width: 480px; max-width: calc(100vw - 16px);
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 8px 28px rgba(0,0,0,.18); padding: 12px 14px; pointer-events: none;
+    display: none;
+  }
+  #tip.pinned { pointer-events: auto; }
+  #tip .t-name { font-weight: 600; }
+  #tip .t-sub { color: var(--text-secondary); font-size: 12px; margin-bottom: 6px; }
+  #tip svg { display: block; width: 100%; height: auto; }
+  #tip svg text { fill: var(--text-secondary); font-size: 11px; }
+  #tip .legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--text-secondary); margin: 4px 0 6px; flex-wrap: wrap; }
+  #tip .legend i { display: inline-block; width: 14px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
+  #tip table { font-size: 12px; }
+  #tip th, #tip td { padding: 3px 6px; position: static; }
+  #tip .hint { font-size: 11px; color: var(--text-secondary); margin-top: 6px; }
+</style>
+</head>
+<body class="viz-root">
+<main>
+  <header>
+    <h1>Prisoversikt</h1>
+    <p id="sub"></p>
+  </header>
+  <div class="controls">
+    <input type="search" id="q" placeholder="Søk etter produkt eller modell" aria-label="Søk">
+    <label><input type="checkbox" id="onlyAvail" checked> Vis bare produkter som ligger ute nå</label>
+  </div>
+  <nav class="toc" id="toc"></nav>
+  <div id="cats"></div>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+
+const nok = new Intl.NumberFormat("nb-NO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtPrice = v => v == null ? "–" : nok.format(v) + " kr";
+const fmtDate = ts => new Date(ts * 1000).toLocaleDateString("nb-NO", { day: "numeric", month: "short", year: "numeric" });
+const fmtDateTime = ts => new Date(ts * 1000).toLocaleString("nb-NO", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const STATE = { a: "På siden med pris", u: "På siden uten gyldig pris", x: "Ikke på siden" };
+
+const COLS = [
+  { key: "name", label: "Produkt", type: "text" },
+  { key: "model", label: "Modellnummer", type: "text" },
+  { key: "price", label: "Siste pris", type: "num" },
+  { key: "list_price", label: "Siste utsalgspris", type: "num", title: "Foreslått utsalgspris (veiledende) ved siste observerte pris" },
+  { key: "discount", label: "Rabatt", type: "num" },
+  { key: "max", label: "Høyeste observerte pris", type: "num" },
+  { key: "min", label: "Laveste observerte pris", type: "num" },
+];
+
+const byId = {};
+for (const c of DATA.categories) for (const p of c.products) {
+  p.discount = p.price != null && p.list_price ? Math.round((1 - p.price / p.list_price) * 100) : null;
+  p.cat = c;
+  byId[c.uuid + "|" + p.model] = p;
+}
+
+document.getElementById("sub").textContent =
+  `${DATA.categories.length} kategorier · ${Object.keys(byId).length} produkter · oppdatert ${fmtDateTime(DATA.generated)}. ` +
+  `Hold musen over en rad for å se historikken, eller klikk for å feste den.`;
+
+document.getElementById("toc").innerHTML = DATA.categories
+  .map(c => `<a href="#c-${c.uuid}">${esc(c.label)}</a>`).join("");
+
+// ------------------------------------------------------------ tabeller
+const sortState = {};   // uuid -> {key, dir}
+
+function cellHtml(p, col) {
+  const v = p[col.key];
+  if (col.key === "name") {
+    const badge = p.state === "x" ? `<span class="badge">Ikke på siden</span>` :
+                  p.state === "u" ? `<span class="badge">Uten gyldig pris</span>` : "";
+    return esc(v) + badge;
+  }
+  if (col.key === "model") return `<a class="model" href="https://www.google.com/search?q=${encodeURIComponent('"' + v + '"')}" ` +
+    `target="_blank" rel="noopener" title="Søk etter ${esc(v)} på Google">${esc(v)}</a>`;
+  if (col.key === "discount") return v == null ? `<span class="dash">–</span>` : `${v} %`;
+  if (v == null) return `<span class="dash">–</span>`;
+  if (col.key === "price" && p.min != null && p.state === "a" && v <= p.min) return `<span class="low" title="Laveste observerte pris">${fmtPrice(v)}</span>`;
+  return fmtPrice(v);
+}
+
+function renderCategory(c) {
+  const q = document.getElementById("q").value.trim().toLowerCase();
+  const onlyAvail = document.getElementById("onlyAvail").checked;
+  const s = sortState[c.uuid];
+  let rows = c.products.filter(p =>
+    (!q || (p.name || "").toLowerCase().includes(q) || p.model.toLowerCase().includes(q)) &&
+    (!onlyAvail || p.state === "a"));
+  rows.sort((a, b) => {
+    const col = COLS.find(x => x.key === s.key);
+    const va = a[s.key], vb = b[s.key];
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1;            // tomme verdier alltid nederst
+    if (vb == null) return -1;
+    const r = col.type === "num" ? va - vb : String(va).localeCompare(String(vb), "nb");
+    return s.dir === "asc" ? r : -r;
+  });
+  // Produkter som ikke ligger ute nå havner nederst ved like verdier: stabil sortering holder rekkefølgen
+  const head = COLS.map(col => {
+    const sorted = s.key === col.key;
+    const aria = sorted ? ` aria-sort="${s.dir === "asc" ? "ascending" : "descending"}"` : "";
+    const arrow = sorted ? (s.dir === "asc" ? "▲" : "▼") : "↕";
+    return `<th class="${col.type === "num" ? "num" : ""}"${aria}${col.title ? ` title="${esc(col.title)}"` : ""}>` +
+           `<button data-cat="${c.uuid}" data-key="${col.key}">${col.label}<span class="arrow">${arrow}</span></button></th>`;
+  }).join("");
+  const body = rows.map(p =>
+    `<tr data-id="${esc(c.uuid + "|" + p.model)}" class="${p.state !== "a" ? "gone" : ""}" tabindex="0">` +
+    COLS.map(col => `<td class="${col.key === "name" ? "name" : col.type === "num" ? "num" : ""}">${cellHtml(p, col)}</td>`).join("") +
+    `</tr>`).join("");
+  const el = document.getElementById("c-" + c.uuid);
+  el.querySelector(".card").innerHTML = rows.length
+    ? `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`
+    : `<div class="empty">Ingen produkter matcher.</div>`;
+  el.querySelector(".count").textContent =
+    `${c.products.filter(p => p.state === "a").length} ute nå · ${c.products.length} observert totalt`;
+}
+
+const cats = document.getElementById("cats");
+for (const c of DATA.categories) {
+  sortState[c.uuid] = { key: "price", dir: "asc" };
+  const sec = document.createElement("section");
+  sec.id = "c-" + c.uuid;
+  sec.innerHTML =
+    `<h2>Kategori: ${esc(c.label)} <span class="count"></span>` +
+    `<a href="${esc(c.url)}" target="_blank" rel="noopener">Åpne kategorien hos Philips ↗</a></h2>` +
+    `<div class="meta">Data fra ${fmtDate(c.start)} til ${fmtDate(c.end)}</div><div class="card"></div>`;
+  cats.appendChild(sec);
+}
+const renderAll = () => DATA.categories.forEach(renderCategory);
+renderAll();
+
+document.getElementById("q").addEventListener("input", renderAll);
+document.getElementById("onlyAvail").addEventListener("change", renderAll);
+cats.addEventListener("click", e => {
+  const b = e.target.closest("th button");
+  if (!b) return;
+  const s = sortState[b.dataset.cat];
+  const col = COLS.find(x => x.key === b.dataset.key);
+  if (s.key === col.key) s.dir = s.dir === "asc" ? "desc" : "asc";
+  else { s.key = col.key; s.dir = col.type === "num" ? "asc" : "asc"; }
+  renderCategory(DATA.categories.find(c => c.uuid === b.dataset.cat));
+});
+
+// ------------------------------------------------------------ tooltip med historikk
+const tip = document.getElementById("tip");
+let pinned = null;
+
+const W = 452, H = 190, M = { l: 62, r: 10, t: 10, b: 44 };
+const STRIP_H = 10;
+
+function niceTicks(lo, hi, n = 4) {
+  const span = hi - lo || 1;
+  const step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => span / s <= n) || mag * 10;
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(v);
+  return out;
+}
+
+function chartSvg(p) {
+  const c = p.cat, tl = p.timeline;
+  const t0 = c.start, t1 = Math.max(c.end, t0 + 1);
+  const vals = tl.flatMap(r => [r[1], r[2]]).filter(v => v != null);
+  if (!vals.length) return `<svg viewBox="0 0 ${W} 40"><text x="0" y="24">Ingen priser observert</text></svg>`;
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.12 || hi * 0.1;
+  lo = Math.max(0, lo - pad); hi = hi + pad;
+  const ticks = niceTicks(lo, hi, 4);
+  lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
+  const plotB = H - M.b;
+  const x = t => M.l + (t - t0) / (t1 - t0) * (W - M.l - M.r);
+  const y = v => plotB - (v - lo) / (hi - lo) * (plotB - M.t);
+
+  // Steg-segmenter: hver tidslinje-rad gjelder til neste rad (eller til siste sjekk)
+  const segs = tl.map((r, i) => ({ from: r[0], to: i + 1 < tl.length ? tl[i + 1][0] : t1, price: r[1], list: r[2], state: r[3] }));
+  const line = key => {
+    let d = "", open = false, lastY = null;
+    for (const s of segs) {
+      const v = s[key];
+      if (v == null) { open = false; continue; }
+      const yy = y(v).toFixed(1);
+      d += open ? `V${yy}H${x(s.to).toFixed(1)}` : `M${x(s.from).toFixed(1)},${yy}H${x(s.to).toFixed(1)}`;
+      open = true;
+    }
+    return d;
+  };
+
+  let g = "";
+  for (const v of ticks) {
+    g += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/>` +
+         `<text x="${M.l - 6}" y="${y(v) + 4}" text-anchor="end">${nok.format(v).replace(/,00$/, "")}</text>`;
+  }
+  const stripY = plotB + 8;
+  let strip = `<rect x="${M.l}" y="${stripY}" width="${W - M.l - M.r}" height="${STRIP_H}" rx="2" fill="none" stroke="var(--border)"/>`;
+  for (const s of segs) {
+    if (s.state === "x") continue;
+    const x0 = x(s.from), w = Math.max(1.5, x(s.to) - x0 - 1);
+    strip += `<rect x="${x0}" y="${stripY}" width="${w}" height="${STRIP_H}" rx="2" fill="${s.state === "a" ? "var(--avail)" : "var(--nopris)"}"/>`;
+  }
+  const dateY = stripY + STRIP_H + 14;
+  const axis = `<text x="${M.l}" y="${dateY}">${fmtDate(t0)}</text>` +
+               `<text x="${W - M.r}" y="${dateY}" text-anchor="end">${fmtDate(t1)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" data-id="${esc(c.uuid + "|" + p.model)}">${g}` +
+    `<path d="${line("list")}" fill="none" stroke="var(--text-secondary)" stroke-width="1.5" stroke-dasharray="4 3"/>` +
+    `<path d="${line("price")}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/>` +
+    strip + axis +
+    `<g class="xh" style="display:none"><line y1="${M.t}" y2="${stripY + STRIP_H}" stroke="var(--text-secondary)" stroke-width="1"/>` +
+    `<circle r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/></g>` +
+    `<rect class="hit" x="${M.l}" y="0" width="${W - M.l - M.r}" height="${stripY + STRIP_H}" fill="transparent"/></svg>`;
+}
+
+function tipHtml(p) {
+  const rows = p.timeline.slice().reverse().slice(0, 8).map(r =>
+    `<tr><td>${fmtDate(r[0])}</td><td class="num">${fmtPrice(r[1])}</td><td class="num">${fmtPrice(r[2])}</td><td>${STATE[r[3]]}</td></tr>`).join("");
+  const more = p.timeline.length > 8 ? `<div class="hint">Viser de 8 siste av ${p.timeline.length} endringer.</div>` : "";
+  return `<div class="t-name">${esc(p.name)}</div>` +
+    `<div class="t-sub"><span class="model">${esc(p.model)}</span> · ${STATE[p.state]} · sist sett ${fmtDate(p.last_seen)}</div>` +
+    chartSvg(p) +
+    `<div class="legend"><span><i style="background:var(--series-1);height:3px"></i>Pris</span>` +
+    `<span><i style="border-top:2px dashed var(--text-secondary);height:0;background:none"></i>Foreslått utsalgspris</span>` +
+    `<span><i style="background:var(--avail)"></i>På siden med pris</span>` +
+    `<span><i style="background:var(--nopris)"></i>Uten gyldig pris</span>` +
+    `<span><i style="border:1px solid var(--border);background:none"></i>Ikke på siden</span></div>` +
+    `<div class="xh-label t-sub" style="min-height:1.4em;margin:0"></div>` +
+    `<table><thead><tr><th>Fra</th><th class="num">Pris</th><th class="num">Utsalgspris</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>` +
+    more + `<div class="hint">${pinned ? "Festet. Beveg musen over grafen for detaljer. Klikk utenfor eller trykk Esc for å lukke." : "Klikk raden for å feste."}</div>`;
+}
+
+function place(ev) {
+  const r = tip.getBoundingClientRect(), pad = 14;
+  let left = ev.clientX + pad, top = ev.clientY + pad;
+  if (left + r.width > innerWidth - 8) left = Math.max(8, ev.clientX - r.width - pad);
+  if (top + r.height > innerHeight - 8) top = Math.max(8, innerHeight - r.height - 8);
+  tip.style.left = left + "px"; tip.style.top = top + "px";
+}
+
+function show(tr, ev) {
+  const p = byId[tr.dataset.id];
+  if (!p) return;
+  tip.innerHTML = tipHtml(p);
+  tip.style.display = "block";
+  place(ev);
+}
+
+cats.addEventListener("mouseover", e => {
+  if (pinned) return;
+  const tr = e.target.closest("tbody tr");
+  if (tr) show(tr, e);
+});
+cats.addEventListener("mousemove", e => { if (!pinned && tip.style.display === "block") place(e); });
+cats.addEventListener("mouseout", e => {
+  if (pinned) return;
+  const tr = e.target.closest("tbody tr");
+  if (tr && !tr.contains(e.relatedTarget)) tip.style.display = "none";
+});
+function unpin() {
+  if (pinned) pinned.classList.remove("pinned");
+  pinned = null; tip.classList.remove("pinned"); tip.style.display = "none";
+}
+cats.addEventListener("click", e => {
+  if (e.target.closest("a")) return;   // lenker (Google-søk) skal ikke feste tooltip
+  const tr = e.target.closest("tbody tr");
+  if (!tr) return;
+  if (pinned === tr) return unpin();
+  unpin();
+  pinned = tr; tr.classList.add("pinned"); tip.classList.add("pinned");
+  show(tr, e);
+});
+cats.addEventListener("keydown", e => {
+  const tr = e.target.closest("tbody tr");
+  if (tr && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    const r = tr.getBoundingClientRect();
+    unpin(); pinned = tr; tr.classList.add("pinned"); tip.classList.add("pinned");
+    show(tr, { clientX: r.left + 40, clientY: r.bottom });
+  }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") unpin(); });
+document.addEventListener("click", e => { if (pinned && !tip.contains(e.target) && !e.target.closest("tbody tr")) unpin(); });
+
+// Krysshår i festet tooltip
+tip.addEventListener("mousemove", e => {
+  const svg = e.target.closest("svg[data-id]");
+  const xh = tip.querySelector(".xh"), label = tip.querySelector(".xh-label");
+  if (!svg || !e.target.classList.contains("hit")) { if (xh) xh.style.display = "none"; if (label) label.textContent = ""; return; }
+  const p = byId[svg.dataset.id], c = p.cat;
+  const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  const loc = pt.matrixTransform(svg.getScreenCTM().inverse());
+  const t0 = c.start, t1 = Math.max(c.end, t0 + 1);
+  const t = t0 + (loc.x - M.l) / (W - M.l - M.r) * (t1 - t0);
+  let row = p.timeline[0];
+  for (const r of p.timeline) if (r[0] <= t) row = r;
+  xh.style.display = "";
+  xh.querySelector("line").setAttribute("x1", loc.x); xh.querySelector("line").setAttribute("x2", loc.x);
+  const circ = xh.querySelector("circle");
+  if (row[1] != null) {
+    // finn y via samme skala som i chartSvg: les fra stien er unødvendig, regn ut på nytt
+    const vals = p.timeline.flatMap(r => [r[1], r[2]]).filter(v => v != null);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    const pad = (hi - lo) * 0.12 || hi * 0.1; lo = Math.max(0, lo - pad); hi = hi + pad;
+    const ticks = niceTicks(lo, hi, 4); lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
+    const plotB = H - M.b;
+    circ.style.display = ""; circ.setAttribute("cx", loc.x); circ.setAttribute("cy", plotB - (row[1] - lo) / (hi - lo) * (plotB - M.t));
+  } else circ.style.display = "none";
+  label.textContent = `${fmtDate(t)}: ${row[1] != null ? fmtPrice(row[1]) : "ingen pris"}` +
+    `${row[2] != null ? " (utsalgspris " + fmtPrice(row[2]) + ")" : ""} · ${STATE[row[3]]}`;
+});
+</script>
+</body>
+</html>

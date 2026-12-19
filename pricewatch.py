@@ -1,0 +1,421 @@
+"""Hent prishistorikk fra changedetection.io bak Cloudflare Access.
+
+Autentisering skjer i to lag:
+  1. Cloudflare Access  -> service token (CF-Access-Client-Id / CF-Access-Client-Secret)
+  2. changedetection.io -> API-nøkkel (x-api-key), fra Settings > API
+
+Konfigurasjon leses fra miljøvariabler eller fra en .env-fil ved siden av skriptet.
+
+Bruk:
+  python pricewatch.py list                          # list alle watches
+  python pricewatch.py snapshot <uuid> [timestamp]   # rå tekst (default: latest)
+  python pricewatch.py history <uuid>                # prishistorikk per produkt
+  python pricewatch.py history --tag Philips --changes   # bare prisendringer i gruppen
+  python pricewatch.py history --all --model EP2331/10R1
+  python pricewatch.py history --all --changes --csv priser.csv
+  python pricewatch.py sync --tag Philips            # hent nye snapshots til data/pricewatch.sqlite
+  python pricewatch.py report --tag Philips          # lag report.html fra databasen
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+import re
+import sqlite3
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+def load_dotenv(path: Path) -> None:
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+load_dotenv(Path(__file__).with_name(".env"))
+
+BASE_URL = os.environ.get("CD_BASE_URL", "https://changedetection.jjohnsen.no").rstrip("/")
+
+
+def _headers() -> dict[str, str]:
+    missing = [k for k in ("CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET", "CD_API_KEY") if not os.environ.get(k)]
+    if missing:
+        sys.exit(f"Mangler miljøvariabler: {', '.join(missing)} (se .env.example)")
+    return {
+        "CF-Access-Client-Id": os.environ["CF_ACCESS_CLIENT_ID"],
+        "CF-Access-Client-Secret": os.environ["CF_ACCESS_CLIENT_SECRET"],
+        "x-api-key": os.environ["CD_API_KEY"],
+        "User-Agent": "pricewatch/1.0",
+    }
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    # Cloudflare Access svarer med 302 til innloggingssiden når tokenet ikke godtas.
+    # Vi vil se det som en feil, ikke følge den til en HTML-side.
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_opener = urllib.request.build_opener(_NoRedirect)
+
+
+def api_get(path: str, as_json: bool = True):
+    req = urllib.request.Request(f"{BASE_URL}/api/v1{path}", headers=_headers())
+    try:
+        with _opener.open(req, timeout=30) as resp:
+            body = resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as e:
+        if e.code in (301, 302, 303, 307, 308) and "cloudflareaccess.com" in (e.headers.get("Location") or ""):
+            sys.exit(
+                "Cloudflare Access avviste forespørselen (redirect til innlogging).\n"
+                "Sjekk at service-tokenet er riktig, og at Access-applikasjonen har en policy\n"
+                "med action 'Service Auth' som inkluderer dette tokenet."
+            )
+        detail = e.read().decode("utf-8", errors="replace")[:500]
+        sys.exit(f"HTTP {e.code} fra {path}: {detail}")
+    return json.loads(body) if as_json else body
+
+
+# ---------------------------------------------------------------- prisparsing
+
+# Modellkode, f.eks. "EP2331/10R1", "AC0920/10R1", "XU2000/20R1"
+_MODEL = re.compile(r"^[A-Z]{2,4}\d{3,5}/\d{2}[A-Z0-9]*$")
+# Prislinje, f.eks. "2 519,60 kr", "kr 3 799,60", "Foreslått utsalgspris 6 299,00 kr"
+# Linjer som ikke er produktnavn: "4.4 av 5 stjerner. 249 omtaler", "4.4", "(249)", "Renovert", "Sammenlign"
+_NOT_NAME = re.compile(r"(stjerner|omtaler|^[\d.,()\s]+$|^renovert$|^sammenlign$|^\*)", re.IGNORECASE)
+_PRICE_LINE = re.compile(r"^(?P<label>[^\d]*?)\s*(?:kr\s*)?(?P<num>\d[\d \u00a0.]*(?:,\d{1,2})?)\s*(?:kr|,-)?$", re.IGNORECASE)
+
+
+def _to_float(raw: str) -> float | None:
+    s = raw.strip().replace("\u00a0", " ").rstrip(",.-")
+    if not s:
+        return None
+    # Norsk format: "1 299,00" / "1.299,00" -> 1299.00
+    if "," in s:
+        head, _, tail = s.rpartition(",")
+        s = head.replace(" ", "").replace(".", "") + "." + tail
+    else:
+        s = s.replace(" ", "").replace(".", "")
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def parse_products(snapshot: str) -> list[dict]:
+    """Del et snapshot av en Philips-kategoriside opp i produkter.
+
+    Formatet er blokker av:
+        <navn>
+        <modellkode>
+          Foreslått utsalgspris <veil. pris> kr     (mangler når varen ikke er på tilbud)
+          <pris> kr
+    """
+    lines = [l.strip() for l in snapshot.splitlines() if l.strip()]
+    products: list[dict] = []
+    cur: dict | None = None
+    for i, line in enumerate(lines):
+        if _MODEL.match(line):
+            cur = {
+                "model": line,
+                "name": lines[i - 1] if i > 0 and not _MODEL.match(lines[i - 1]) and not _NOT_NAME.search(lines[i - 1]) else None,
+                "list_price": None,
+                "price": None,
+            }
+            products.append(cur)
+            continue
+        if cur is None or cur["price"] is not None:
+            continue
+        m = _PRICE_LINE.match(line)
+        if not m:
+            continue
+        value = _to_float(m.group("num"))
+        if "utsalgspris" in m.group("label").lower():
+            cur["list_price"] = value
+        elif not m.group("label").strip():
+            cur["price"] = value
+    return products
+
+
+# ---------------------------------------------------------------- kommandoer
+
+def list_watches() -> dict:
+    return api_get("/watch")
+
+
+def resolve_tag(tag: str) -> str:
+    """Tag-navn (f.eks. "Philips") eller uuid -> uuid."""
+    tags = api_get("/tags")
+    if tag in tags:
+        return tag
+    for uuid, t in tags.items():
+        if (t.get("title") or "").lower() == tag.lower():
+            return uuid
+    sys.exit(f"Fant ikke tag '{tag}'. Tilgjengelige: {', '.join(t.get('title', '') for t in tags.values())}")
+
+
+def watch_label(w: dict) -> str:
+    for key in ("title", "page_title"):
+        if w.get(key):
+            return w[key].split(" | ")[0]
+    path = urllib.parse.urlparse(w.get("url", "")).path.rstrip("/").split("/")
+    # .../air-purifiers/c/AIR_PURIFIERS_SU -> "air-purifiers"
+    if "c" in path and path.index("c") > 0:
+        return path[path.index("c") - 1]
+    return path[-1] if path else ""
+
+
+def price_history(uuid: str, workers: int = 8) -> list[dict]:
+    history = api_get(f"/watch/{uuid}/history")  # {timestamp: sti-til-snapshot}
+    timestamps = sorted(history, key=int)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        texts = pool.map(lambda ts: api_get(f"/watch/{uuid}/history/{ts}", as_json=False), timestamps)
+        snapshots = list(zip(timestamps, texts))
+    rows = []
+    for ts, text in snapshots:
+        when = datetime.fromtimestamp(int(ts), tz=timezone.utc).astimezone().isoformat(timespec="seconds")
+        for prod in parse_products(text):
+            if prod["price"] is None or prod["list_price"] is None:
+                continue  # ugyldig observasjon, se build_report_data
+            rows.append({"uuid": uuid, "timestamp": int(ts), "time": when, **prod})
+    return rows
+
+
+def only_changes(rows: list[dict]) -> list[dict]:
+    """Behold første observasjon og hver prisendring per (watch, modell)."""
+    last: dict[tuple, tuple] = {}
+    out = []
+    for r in sorted(rows, key=lambda r: r["timestamp"]):
+        key = (r["uuid"], r["model"])
+        val = (r["price"], r["list_price"])
+        if last.get(key) != val:
+            out.append(r)
+            last[key] = val
+    return out
+
+
+# ---------------------------------------------------------------- lagring
+
+DB_PATH = Path(__file__).with_name("data") / "pricewatch.sqlite"
+
+SCHEMA = """
+create table if not exists tags (uuid text primary key, title text);
+create table if not exists watches (
+    uuid text primary key, label text, url text, tags text, last_checked integer
+);
+create table if not exists snapshots (
+    watch_uuid text, ts integer, n_products integer, primary key (watch_uuid, ts)
+);
+create table if not exists observations (
+    watch_uuid text, ts integer, model text, name text, price real, list_price real,
+    primary key (watch_uuid, ts, model)
+);
+"""
+
+
+def db() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(exist_ok=True)
+    con = sqlite3.connect(DB_PATH)
+    con.executescript(SCHEMA)
+    return con
+
+
+def sync(uuids: list[str], watches: dict, workers: int = 8) -> None:
+    con = db()
+    for uuid, t in api_get("/tags").items():
+        con.execute("insert or replace into tags values (?, ?)", (uuid, t.get("title")))
+    # Hold gruppetilhørighet oppdatert også for watches vi ikke synker nå:
+    # en watch som er flyttet ut av gruppen (eller slettet) skal forsvinne fra rapporten.
+    for (uuid,) in con.execute("select uuid from watches").fetchall():
+        con.execute("update watches set tags = ? where uuid = ?",
+                    (json.dumps((watches.get(uuid) or {}).get("tags") or []), uuid))
+    for uuid in uuids:
+        w = watches.get(uuid, {})
+        con.execute(
+            "insert or replace into watches values (?, ?, ?, ?, ?)",
+            (uuid, watch_label(w), w.get("url"), json.dumps(w.get("tags") or []), w.get("last_checked")),
+        )
+        have = {r[0] for r in con.execute("select ts from snapshots where watch_uuid = ?", (uuid,))}
+        new = sorted(int(ts) for ts in api_get(f"/watch/{uuid}/history") if int(ts) not in have)
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            texts = list(pool.map(lambda ts: api_get(f"/watch/{uuid}/history/{ts}", as_json=False), new))
+        for ts, text in zip(new, texts):
+            products = parse_products(text)
+            con.execute("insert into snapshots values (?, ?, ?)", (uuid, ts, len(products)))
+            con.executemany(
+                "insert or ignore into observations values (?, ?, ?, ?, ?, ?)",
+                [(uuid, ts, p["model"], p["name"], p["price"], p["list_price"]) for p in products],
+            )
+        con.commit()
+        print(f"{watch_label(w):40.40}  {len(new):4d} nye snapshots  ({len(have) + len(new)} totalt)")
+    con.close()
+
+
+def build_report_data(tag: str | None) -> dict:
+    con = db()
+    tag_uuid = None
+    if tag:
+        rows = con.execute("select uuid from tags where uuid = ? or lower(title) = lower(?)", (tag, tag)).fetchall()
+        if not rows:
+            sys.exit(f"Fant ikke tag '{tag}' i databasen. Kjør sync først.")
+        tag_uuid = rows[0][0]
+
+    categories = []
+    for uuid, label, url, tags, last_checked in con.execute("select * from watches order by label"):
+        if tag_uuid and tag_uuid not in json.loads(tags or "[]"):
+            continue
+        # Snapshots uten produkter (f.eks. feilside/meny) sier ingenting om tilgjengelighet: hopp over dem.
+        snaps = [r[0] for r in con.execute(
+            "select ts from snapshots where watch_uuid = ? and n_products > 0 order by ts", (uuid,))]
+        if not snaps:
+            continue
+        by_model: dict[str, dict[int, tuple]] = {}
+        for ts, model, name, price, list_price in con.execute(
+                "select ts, model, name, price, list_price from observations where watch_uuid = ?", (uuid,)):
+            by_model.setdefault(model, {})[ts] = (name, price, list_price)
+
+        products = []
+        for model, obs in by_model.items():
+            # Bare observasjoner med både pris og foreslått utsalgspris regnes som gyldige.
+            # Mangler en av dem har siden typisk vist feil (f.eks. bare veil. pris), og
+            # observasjonen telles som "på siden uten gyldig pris" (state u).
+            obs = {ts: (o if o[1] is not None and o[2] is not None else (o[0], None, None)) for ts, o in obs.items()}
+            if not any(o[1] is not None for o in obs.values()):
+                continue  # aldri sett med gyldig pris: ignorer produktet
+            # Tidslinje: én rad per endring. state a = på siden med pris, u = på siden uten pris, x = ikke på siden
+            timeline, prev = [], object()
+            for ts in snaps:
+                o = obs.get(ts)
+                val = (o[1], o[2], "a" if o[1] is not None else "u") if o else (None, None, "x")
+                if val != prev:
+                    timeline.append([ts, *val])
+                    prev = val
+            priced = [(ts, o) for ts, o in sorted(obs.items()) if o[1] is not None]
+            prices = [o[1] for _, o in priced]
+            last = priced[-1][1] if priced else (None, None, None)
+            products.append({
+                "model": model,
+                "name": next((o[0] for _, o in sorted(obs.items(), reverse=True) if o[0]), None) or model,
+                "price": last[1],
+                "list_price": last[2],
+                "max": max(prices) if prices else None,
+                "min": min(prices) if prices else None,
+                "state": timeline[-1][3],
+                "first_seen": min(obs),
+                "last_seen": max(obs),
+                "timeline": timeline,
+            })
+        categories.append({
+            "uuid": uuid, "label": label, "url": url,
+            "start": snaps[0], "end": max(last_checked or 0, snaps[-1]),
+            "products": products,
+        })
+    con.close()
+    return {"generated": int(datetime.now(tz=timezone.utc).timestamp()), "categories": categories}
+
+
+def write_report(tag: str | None, out: Path) -> None:
+    data = build_report_data(tag)
+    template = Path(__file__).with_name("report_template.html").read_text(encoding="utf-8")
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    out.write_text(template.replace("/*__DATA__*/null", payload), encoding="utf-8")
+    n = sum(len(c["products"]) for c in data["categories"])
+    print(f"Skrev {out} ({len(data['categories'])} kategorier, {n} produkter)")
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list", help="list watches")
+
+    s = sub.add_parser("snapshot", help="vis rå snapshot-tekst")
+    s.add_argument("uuid")
+    s.add_argument("timestamp", nargs="?", default="latest")
+
+    h = sub.add_parser("history", help="prishistorikk per produkt")
+    h.add_argument("uuid", nargs="?")
+    h.add_argument("--all", action="store_true", help="alle watches")
+    h.add_argument("--tag", help="alle watches i en gruppe (navn eller uuid), f.eks. Philips")
+    h.add_argument("--model", help="bare denne modellkoden (f.eks. EP2331/10R1)")
+    h.add_argument("--changes", action="store_true", help="bare rader der prisen endret seg")
+    h.add_argument("--csv", metavar="FIL", help="skriv til CSV i stedet for JSON på stdout")
+    sy = sub.add_parser("sync", help="hent nye snapshots til lokal database")
+    sy.add_argument("uuid", nargs="?")
+    sy.add_argument("--tag", help="gruppe (navn eller uuid)")
+    sy.add_argument("--all", action="store_true")
+
+    rp = sub.add_parser("report", help="lag HTML-rapport fra lokal database")
+    rp.add_argument("--tag", help="bare denne gruppen")
+    rp.add_argument("-o", "--out", default=str(Path(__file__).with_name("report.html")))
+    args = p.parse_args()
+
+    if args.cmd == "report":
+        write_report(args.tag, Path(args.out))
+        return
+
+    if args.cmd == "list":
+        for uuid, w in list_watches().items():
+            print(f"{uuid}  {watch_label(w):40.40}  {w.get('url')}")
+        return
+
+    if args.cmd == "snapshot":
+        print(api_get(f"/watch/{args.uuid}/history/{args.timestamp}", as_json=False))
+        return
+
+    if not (args.uuid or args.all or args.tag):
+        p.error("oppgi <uuid>, --tag eller --all")
+
+    watches = list_watches()
+    if args.tag:
+        tag_uuid = resolve_tag(args.tag)
+        uuids = [u for u, w in watches.items() if tag_uuid in (w.get("tags") or [])]
+    elif args.all:
+        uuids = list(watches)
+    else:
+        uuids = [args.uuid]
+
+    if args.cmd == "sync":
+        sync(uuids, watches)
+        return
+    rows = []
+    for uuid in uuids:
+        label = watch_label(watches.get(uuid, {}))
+        for r in price_history(uuid):
+            r["watch"] = label
+            rows.append(r)
+
+    if args.model:
+        rows = [r for r in rows if r["model"].lower() == args.model.lower()]
+    if args.changes:
+        rows = only_changes(rows)
+
+    fields = ["time", "watch", "model", "name", "price", "list_price", "timestamp", "uuid"]
+    rows = [{k: r[k] for k in fields} for r in rows]
+
+    if args.csv:
+        with open(args.csv, "w", newline="", encoding="utf-8-sig") as f:
+            writer = csv.DictWriter(f, fieldnames=fields, delimiter=";")
+            writer.writeheader()
+            writer.writerows(rows)
+        print(f"Skrev {len(rows)} rader til {args.csv}")
+    else:
+        json.dump(rows, sys.stdout, indent=2, ensure_ascii=False)
+        print()
+
+
+if __name__ == "__main__":
+    main()
