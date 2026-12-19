@@ -1,0 +1,26 @@
+name: "Pricewatch"
+version: "1.0.0"
+slug: "pricewatch"
+description: "Prishistorikk fra changedetection.io som sorterbare tabeller per kategori"
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: "mdi:tag-text-outline"
+panel_title: "Prisoversikt"
+options:
+  base_url: "https://changedetection.jjohnsen.no"
+  api_key: ""
+  tag: "Philips"
+  interval_minutes: 60
+schema:
+  base_url: url
+  api_key: password
+  cf_access_client_id: "str?"
+  cf_access_client_secret: "password?"
+  tag: "str?"
+  interval_minutes: "int(5,1440)"

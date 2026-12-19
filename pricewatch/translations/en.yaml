@@ -1,0 +1,19 @@
+configuration:
+  base_url:
+    name: changedetection.io URL
+    description: Address of your changedetection.io instance.
+  api_key:
+    name: API key
+    description: changedetection.io > Settings > API.
+  cf_access_client_id:
+    name: Cloudflare Access Client ID
+    description: Only needed if changedetection.io is behind Cloudflare Access (service token).
+  cf_access_client_secret:
+    name: Cloudflare Access Client Secret
+    description: Only needed if changedetection.io is behind Cloudflare Access.
+  tag:
+    name: Group (tag)
+    description: Name or UUID of the watch group to include. Empty means all watches.
+  interval_minutes:
+    name: Update interval (minutes)
+    description: How often new snapshots are fetched.

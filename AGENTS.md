@@ -1,0 +1,109 @@
+# AGENTS.md: Pricewatch
+
+Henter prishistorikk fra en changedetection.io-instans, trekker ut produkter og priser fra
+Philips-kategorisider og viser dem som sorterbare tabeller per kategori. Kjøres som CLI
+eller som Home Assistant-app ("app" er HAs nye navn på add-on).
+
+Brukeren skriver norsk. Svar og skriv brukertekster (UI, docs) på norsk bokmål.
+
+## Struktur
+
+```
+repository.yaml                 HA app-repository (bare name)
+pricewatch/                     HA-appen (Docker build context)
+  config.yaml                   app-manifest: ingress, options/schema
+  Dockerfile                    FROM ghcr.io/home-assistant/base-python:3.14-alpine3.24
+  DOCS.md, README.md            vises i HA
+  translations/{en,nb}.yaml     navn/beskrivelse for innstillingene
+  app/pricewatch.py             all logikk + CLI (bare standardbibliotek)
+  app/report_template.html      rapporten; data injiseres i /*__DATA__*/null
+  app/server.py                 app-server: sync-løkke + HTTP for Ingress
+.env / .env.example             nøkler for lokal CLI (.env er gitignored)
+.mcp.json                       ha-mcp-URL (hemmelig, gitignored)
+data/pricewatch.sqlite          lokal database (gitignored)
+report.html                     generert rapport (gitignored)
+```
+
+## Kommandoer (fra rotmappen)
+
+```powershell
+python pricewatch/app/pricewatch.py list
+python pricewatch/app/pricewatch.py snapshot <uuid> [timestamp]
+python pricewatch/app/pricewatch.py sync --tag Philips       # inkrementell, bare nye snapshots
+python pricewatch/app/pricewatch.py report --tag Philips     # -> report.html
+python pricewatch/app/pricewatch.py history --tag Philips --changes --csv x.csv
+```
+
+Sett `PYTHONIOENCODING=utf-8` i Git Bash, ellers blir æøå feil i konsollen.
+
+Test app-serveren lokalt uten Home Assistant:
+```bash
+PRICEWATCH_OPTIONS=<mappe>/options.json PRICEWATCH_DATA=<mappe> PRICEWATCH_PORT=18099 \
+  python -u pricewatch/app/server.py
+```
+`options.json` har samme nøkler som `config.yaml` (`base_url`, `api_key`, `cf_access_client_id`,
+`cf_access_client_secret`, `tag`, `interval_minutes`). Når `PRICEWATCH_OPTIONS` er satt, slipper
+serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkter: `GET /`,
+`GET status`, `POST sync`, alle relative fordi Ingress legger på et prefiks.
+
+## Konfigurasjon
+
+| Env (CLI) | App-option | Merknad |
+|---|---|---|
+| `CD_BASE_URL` | `base_url` | standard `https://changedetection.jjohnsen.no` |
+| `CD_API_KEY` | `api_key` | changedetection → Settings → API (header `x-api-key`) |
+| `CF_ACCESS_CLIENT_ID` / `_SECRET` | `cf_access_client_*` | valgfritt, må settes sammen |
+| `PRICEWATCH_DATA` | (alltid `/data`) | standard `./data` |
+
+`.env` finnes i gjeldende mappe eller en mappe over skriptet. Ikke skriv ut eller logg verdiene.
+
+## Domeneregler (bevisste valg, ikke endre uten å spørre)
+
+- **Cloudflare Access**, ikke WAF. Service token krever en policy med action **Service Auth**
+  (ikke Allow). En 302 til `*.cloudflareaccess.com` betyr at tokenet ble avvist; `api_get` gir da en tydelig feil.
+- **Snapshot-format** (Philips): blokker av `navn`, `modellnr` (`^[A-Z]{2,4}\d{3,5}/\d{2}[A-Z0-9]*$`),
+  `Foreslått utsalgspris <x> kr`, `<pris> kr`. Eldre snapshots har `kr` foran tallet og støylinjer
+  (`4.4 av 5 stjerner…`, `(249)`, `Renovert`, `Sammenlign`) som filtreres bort av `_NOT_NAME`.
+- **Gyldig observasjon = både pris OG foreslått utsalgspris.** Mangler én av dem, har siden vist
+  feil. Observasjonen blir da state `u` («uten gyldig pris»). Produkter som aldri har vært gyldige utelates.
+  Regelen brukes ved rapportering (`build_report_data`) og i `history`; databasen lagrer rådata.
+- **Tilgjengelighet per snapshot:** `a` = med gyldig pris, `u` = uten gyldig pris, `x` = ikke på
+  siden. Snapshots med 0 produkter (feilside/meny) ignoreres helt.
+- **«Siste utsalgspris»** = Philips' *Foreslått utsalgspris* (veiledende).
+- **Sidegrense:** hver watch følger bare `currentPage=0`, maks 12 produkter. «Ikke på siden» kan
+  bety side 2. Kjent begrensning; løsningen er flere watches i samme gruppe.
+- Gruppetilhørighet (`watches.tags`) oppdateres for alle kjente watches ved hver sync, så watches
+  som er fjernet fra gruppen forsvinner fra rapporten.
+
+## Rapporten
+
+Én HTML-fil uten eksterne avhengigheter. Sorterbare tabeller per kategori; filteret «Vis bare
+produkter som ligger ute nå» er på som standard. Modellnummeret lenker til Google-søk
+(`"<modell>"`). Når du holder musen over en rad, vises en graf (pris, stiplet veil. pris, tilgjengelighetsbånd)
+og de 8 siste endringene; et klikk fester visningen og gir krysshår. «Oppdater nå» vises bare når siden
+serveres over http (av appen). Farger følger dataviz-skillets standardpalett, med lys og mørk modus.
+
+Etter endringer i malen: kjør `report` og ta et skjermbilde med headless Edge
+(`msedge --headless=new --screenshot=... --window-size=1300,1500 file:///...`) og se på det.
+
+## Home Assistant
+
+- HA: `http://pve-ha.local:8123` (192.168.1.76). Appen er installert som `local_pricewatch`.
+- **Deploy av endringer:** Samba share-appen (`core_samba`, boot manual) må kjøre. Kopier med
+  `robocopy C:\repos\pricewatch\pricewatch \\192.168.1.76\local_apps\pricewatch /E /XD __pycache__ data`
+  (exit code 1 = filer kopiert). Deretter `ha_manage_app(action="check_updates")`, og enten
+  `action="update"` (hvis `version` i config.yaml er økt) eller `action="rebuild"` + `restart`.
+  Samba-brukeren står i appens options; ikke gjenta passordet i docs.
+- Ingress kan testes uten nettleser: `ha_manage_app(slug="local_pricewatch", path="/status")`.
+- Loggen i appen bruker UTC.
+- ha-mcp (v9.5.0) er konfigurert i `.mcp.json` og godkjent i `.claude/settings.local.json`.
+  Relevante verktøy: `ha_get_app`, `ha_manage_app`, `ha_get_logs`. ha-mcp kan **ikke** skrive filer til `/addons`.
+- HA-docs ligger nå på `contributors.home-assistant.io/apps/...`. `build.yaml` er utgått;
+  `BUILD_FROM` sendes ikke lenger av Supervisor (fast `FROM` i Dockerfile).
+
+## Arbeidsregler
+
+- Ingen eksterne Python-avhengigheter; bare standardbiblioteket.
+- Hemmeligheter (`.env`, `.mcp.json`, options) skal aldri committes, skrives ut eller legges i docs.
+- Commit bare når brukeren ber om det. Commit-meldinger på norsk.
+- Installasjon av apper eller endringer på brukerens HA krever brukerens godkjenning først.

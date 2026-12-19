@@ -1,0 +1,138 @@
+"""Home Assistant-app: synker prisdata med jevne mellomrom og serverer rapporten via Ingress.
+
+Leser innstillinger fra /data/options.json (skrevet av Supervisor), eller fra
+PRICEWATCH_OPTIONS når den kjøres lokalt for testing.
+
+Endepunkter (relative, så de virker bak Ingress-prefikset):
+  GET  /        rapporten (eller en venteside før første sync er ferdig)
+  GET  status   JSON med tidspunkt og feil fra siste kjøring
+  POST sync     start en sync nå
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+OPTIONS_PATH = Path(os.environ.get("PRICEWATCH_OPTIONS", "/data/options.json"))
+INGRESS_IP = "172.30.32.2"
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger("pricewatch")
+
+
+def load_options() -> dict:
+    opts = json.loads(OPTIONS_PATH.read_text(encoding="utf-8")) if OPTIONS_PATH.exists() else {}
+    env = {
+        "CD_BASE_URL": opts.get("base_url"),
+        "CD_API_KEY": opts.get("api_key"),
+        "CF_ACCESS_CLIENT_ID": opts.get("cf_access_client_id"),
+        "CF_ACCESS_CLIENT_SECRET": opts.get("cf_access_client_secret"),
+    }
+    for key, value in env.items():
+        if value:
+            os.environ[key] = value
+    os.environ.setdefault("PRICEWATCH_DATA", "/data")
+    return {
+        "tag": opts.get("tag") or os.environ.get("PRICEWATCH_TAG") or None,
+        "interval": int(opts.get("interval_minutes") or os.environ.get("PRICEWATCH_INTERVAL", 60)) * 60,
+        "port": int(os.environ.get("PRICEWATCH_PORT", 8099)),
+        # Lokalt (PRICEWATCH_OPTIONS satt) slipper alle til; i Home Assistant bare Ingress-proxyen
+        "ingress_only": "PRICEWATCH_OPTIONS" not in os.environ,
+    }
+
+
+OPTS = load_options()
+import pricewatch  # noqa: E402  (leser miljøvariabler satt over)
+
+REPORT = pricewatch.data_dir() / "report.html"
+state = {"running": False, "last_ok": None, "last_run": None, "error": None}
+wake = threading.Event()
+lock = threading.Lock()
+
+
+def run_once() -> None:
+    with lock:
+        state["running"] = True
+        state["last_run"] = int(time.time())
+        try:
+            uuids, watches = pricewatch.select_watches(OPTS["tag"], all_=not OPTS["tag"])
+            pricewatch.sync(uuids, watches)
+            pricewatch.write_report(OPTS["tag"], REPORT)
+            state["last_ok"], state["error"] = int(time.time()), None
+        except SystemExit as e:  # pricewatch bruker sys.exit for feilmeldinger
+            state["error"] = str(e)
+            log.error("Sync feilet: %s", e)
+        except Exception as e:
+            state["error"] = f"{type(e).__name__}: {e}"
+            log.exception("Sync feilet")
+        finally:
+            state["running"] = False
+
+
+def loop() -> None:
+    while True:
+        run_once()
+        wake.wait(OPTS["interval"])
+        wake.clear()
+
+
+WAITING = """<!DOCTYPE html><html lang="nb"><head><meta charset="utf-8"><meta http-equiv="refresh" content="5">
+<title>Prisoversikt</title><style>body{font:15px system-ui,sans-serif;padding:40px;color:#444}</style></head>
+<body><h1>Prisoversikt</h1><p>{msg}</p></body></html>"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _send(self, code: int, body: bytes, ctype: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _allowed(self) -> bool:
+        if OPTS["ingress_only"] and self.client_address[0] != INGRESS_IP:
+            self._send(403, b"Kun tilgjengelig via Home Assistant Ingress", "text/plain; charset=utf-8")
+            return False
+        return True
+
+    def do_GET(self) -> None:
+        if not self._allowed():
+            return
+        path = self.path.split("?")[0].rstrip("/")
+        if path.endswith("/status") or path == "status":
+            self._send(200, json.dumps(state).encode(), "application/json")
+        elif REPORT.exists():
+            self._send(200, REPORT.read_bytes(), "text/html; charset=utf-8")
+        else:
+            msg = (f"Første sync feilet: {state['error']}" if state["error"]
+                   else "Henter prisdata for første gang. Siden oppdateres av seg selv.")
+            self._send(200, WAITING.replace("{msg}", msg).encode(), "text/html; charset=utf-8")
+
+    def do_POST(self) -> None:
+        if not self._allowed():
+            return
+        if self.path.split("?")[0].rstrip("/").endswith("sync"):
+            wake.set()
+            self._send(202, json.dumps({"started": True}).encode(), "application/json")
+        else:
+            self._send(404, b"", "text/plain")
+
+    def log_message(self, fmt, *args) -> None:  # stille tilgangslogg
+        pass
+
+
+def main() -> None:
+    log.info("Starter. Tag: %s, intervall: %d min", OPTS["tag"] or "(alle)", OPTS["interval"] // 60)
+    threading.Thread(target=loop, daemon=True).start()
+    ThreadingHTTPServer(("0.0.0.0", OPTS["port"]), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

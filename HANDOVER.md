@@ -1,0 +1,41 @@
+# Handover: Pricewatch som Home Assistant-app
+
+Sist oppdatert: 2026-12-19. Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
+
+## Mål
+
+Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home Assistant
+(`http://pve-ha.local:8123`), med rapporten synlig under **Prisoversikt** i sidemenyen.
+
+## Status
+
+**Ferdig og verifisert på Home Assistant (2026-12-19)**
+- Appen er installert som `local_pricewatch` (v1.0.0) og kjører. Bygget med
+  `base-python:3.14-alpine3.24` gikk uten feil. boot: auto, ingress_panel: på (vises som **Prisoversikt**).
+- Første sync fra HA: 397 snapshots i 3 kategorier, rapport med 107 produkter.
+- Via Ingress-proxyen: `GET /` gir rapporten (med «Oppdater nå»), `GET status` gir OK, og `POST sync`
+  gir 202 og fullført sync. IP-sjekken mot 172.30.32.2 stemmer.
+- Options er satt fra `.env` (Cloudflare-adressen brukes; intern adresse er ikke vurdert ennå).
+- Samba share (`core_samba`) ble startet for å kopiere koden. Den sto stoppet før (boot manual).
+
+**Ikke verifisert**
+- Visuell sjekk av panelet i HA-grensesnittet (tooltip og klikk inne i Ingress-iframen).
+- Norske menynavn i README («Innstillinger → Apper → Appbutikk») er gjettet.
+- `watchdog` er av; vurder å slå den på.
+
+**Git**
+- Én commit: `a50ff47` (før app-arbeidet). Alt app-arbeid er **ikke committet**. Ingen remote.
+
+## Neste steg
+
+1. Brukeren sjekker panelet i HA-grensesnittet.
+2. Spør om Samba skal stoppes igjen (den var stoppet før vi startet den).
+3. Spør om commit av app-arbeidet.
+4. Eventuelt: intern adresse til changedetection (slipper Cloudflare), watchdog, ikon/logo
+   (`icon.png`/`logo.png` i `pricewatch/`).
+
+## Mulige forbedringer (ikke bestilt)
+
+- Sensorer i HA (f.eks. laveste pris per produkt) eller varsel når en pris går under en grense.
+- Støtte for flere sider per kategori (watches for `currentPage=1…`).
+- `ha_manage_backup` før større endringer på HA.

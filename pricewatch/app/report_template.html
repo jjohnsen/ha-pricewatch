@@ -45,6 +45,12 @@
   main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 64px; }
   header h1 { font-size: 24px; margin: 0 0 4px; }
   header p { margin: 0; color: var(--text-secondary); }
+  #live { margin: 10px 0 0; color: var(--text-secondary); font-size: 13px; }
+  #refresh {
+    font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--surface-1); color: var(--text-primary); cursor: pointer;
+  }
+  #refresh:disabled { opacity: .6; cursor: default; }
   .controls { display: flex; gap: 16px; align-items: center; margin: 20px 0 8px; flex-wrap: wrap; }
   .controls input[type=search] {
     padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; min-width: 260px;
@@ -114,6 +120,7 @@
   <header>
     <h1>Prisoversikt</h1>
     <p id="sub"></p>
+    <p id="live" hidden><button id="refresh" type="button">Oppdater nå</button> <span id="liveStatus"></span></p>
   </header>
   <div class="controls">
     <input type="search" id="q" placeholder="Søk etter produkt eller modell" aria-label="Søk">
@@ -374,6 +381,34 @@ cats.addEventListener("keydown", e => {
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") unpin(); });
 document.addEventListener("click", e => { if (pinned && !tip.contains(e.target) && !e.target.closest("tbody tr")) unpin(); });
+
+// ------------------------------------------------------------ «Oppdater nå» (bare når siden serveres av appen)
+(async () => {
+  if (!location.protocol.startsWith("http")) return;
+  const getStatus = async () => (await fetch("status", { cache: "no-store" })).json();
+  let st;
+  try { st = await getStatus(); } catch { return; }
+  const live = document.getElementById("live"), btn = document.getElementById("refresh"), txt = document.getElementById("liveStatus");
+  const show = s => {
+    btn.disabled = s.running;
+    txt.textContent = s.running ? "Henter nye data …" :
+      s.error ? `Siste henting feilet: ${s.error}` :
+      s.last_ok ? `Sist hentet ${fmtDateTime(s.last_ok)}` : "";
+  };
+  live.hidden = false; show(st);
+  btn.addEventListener("click", async () => {
+    const started = Math.floor(Date.now() / 1000) - 1;
+    btn.disabled = true; txt.textContent = "Henter nye data …";
+    await fetch("sync", { method: "POST" });
+    const poll = setInterval(async () => {
+      const s = await getStatus();
+      if (!s.running && s.last_run >= started) {
+        clearInterval(poll);
+        if (s.error) show(s); else location.reload();
+      }
+    }, 1500);
+  });
+})();
 
 // Krysshår i festet tooltip
 tip.addEventListener("mousemove", e => {

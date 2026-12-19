@@ -1,0 +1,19 @@
+configuration:
+  base_url:
+    name: Adresse til changedetection.io
+    description: Adressen til changedetection.io-instansen din.
+  api_key:
+    name: API-nøkkel
+    description: changedetection.io > Settings > API.
+  cf_access_client_id:
+    name: Cloudflare Access Client ID
+    description: Trengs bare hvis changedetection.io ligger bak Cloudflare Access (service token).
+  cf_access_client_secret:
+    name: Cloudflare Access Client Secret
+    description: Trengs bare hvis changedetection.io ligger bak Cloudflare Access.
+  tag:
+    name: Gruppe (tag)
+    description: Navn eller UUID på gruppen med watches. Tom betyr alle watches.
+  interval_minutes:
+    name: Oppdateringsintervall (minutter)
+    description: Hvor ofte nye snapshots hentes.

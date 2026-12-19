@@ -4,7 +4,11 @@ Autentisering skjer i to lag:
   1. Cloudflare Access  -> service token (CF-Access-Client-Id / CF-Access-Client-Secret)
   2. changedetection.io -> API-nøkkel (x-api-key), fra Settings > API
 
-Konfigurasjon leses fra miljøvariabler eller fra en .env-fil ved siden av skriptet.
+Konfigurasjon leses fra miljøvariabler eller fra en .env-fil (i gjeldende mappe eller
+en mappe over skriptet). Cloudflare-variablene trengs bare når changedetection ligger bak
+Cloudflare Access. Data lagres i $PRICEWATCH_DATA (standard: ./data).
+
+Kjøres også som Home Assistant-app: se server.py.
 
 Bruk:
   python pricewatch.py list                          # list alle watches
@@ -45,21 +49,27 @@ def load_dotenv(path: Path) -> None:
         os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
-load_dotenv(Path(__file__).with_name(".env"))
+for _dir in [Path.cwd(), *Path(__file__).resolve().parents]:
+    if (_dir / ".env").exists():
+        load_dotenv(_dir / ".env")
+        break
 
-BASE_URL = os.environ.get("CD_BASE_URL", "https://changedetection.jjohnsen.no").rstrip("/")
+
+def base_url() -> str:
+    return os.environ.get("CD_BASE_URL", "https://changedetection.jjohnsen.no").rstrip("/")
 
 
 def _headers() -> dict[str, str]:
-    missing = [k for k in ("CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET", "CD_API_KEY") if not os.environ.get(k)]
-    if missing:
-        sys.exit(f"Mangler miljøvariabler: {', '.join(missing)} (se .env.example)")
-    return {
-        "CF-Access-Client-Id": os.environ["CF_ACCESS_CLIENT_ID"],
-        "CF-Access-Client-Secret": os.environ["CF_ACCESS_CLIENT_SECRET"],
-        "x-api-key": os.environ["CD_API_KEY"],
-        "User-Agent": "pricewatch/1.0",
-    }
+    if not os.environ.get("CD_API_KEY"):
+        sys.exit("Mangler CD_API_KEY (se .env.example)")
+    headers = {"x-api-key": os.environ["CD_API_KEY"], "User-Agent": "pricewatch/1.0"}
+    cf_id, cf_secret = os.environ.get("CF_ACCESS_CLIENT_ID"), os.environ.get("CF_ACCESS_CLIENT_SECRET")
+    if bool(cf_id) != bool(cf_secret):
+        sys.exit("CF_ACCESS_CLIENT_ID og CF_ACCESS_CLIENT_SECRET må settes sammen")
+    if cf_id:
+        headers["CF-Access-Client-Id"] = cf_id
+        headers["CF-Access-Client-Secret"] = cf_secret
+    return headers
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -73,7 +83,7 @@ _opener = urllib.request.build_opener(_NoRedirect)
 
 
 def api_get(path: str, as_json: bool = True):
-    req = urllib.request.Request(f"{BASE_URL}/api/v1{path}", headers=_headers())
+    req = urllib.request.Request(f"{base_url()}/api/v1{path}", headers=_headers())
     try:
         with _opener.open(req, timeout=30) as resp:
             body = resp.read().decode("utf-8", errors="replace")
@@ -178,6 +188,16 @@ def watch_label(w: dict) -> str:
     return path[-1] if path else ""
 
 
+def select_watches(tag: str | None = None, all_: bool = False, uuid: str | None = None) -> tuple[list[str], dict]:
+    watches = list_watches()
+    if tag:
+        tag_uuid = resolve_tag(tag)
+        return [u for u, w in watches.items() if tag_uuid in (w.get("tags") or [])], watches
+    if all_:
+        return list(watches), watches
+    return [uuid], watches
+
+
 def price_history(uuid: str, workers: int = 8) -> list[dict]:
     history = api_get(f"/watch/{uuid}/history")  # {timestamp: sti-til-snapshot}
     timestamps = sorted(history, key=int)
@@ -209,7 +229,8 @@ def only_changes(rows: list[dict]) -> list[dict]:
 
 # ---------------------------------------------------------------- lagring
 
-DB_PATH = Path(__file__).with_name("data") / "pricewatch.sqlite"
+def data_dir() -> Path:
+    return Path(os.environ.get("PRICEWATCH_DATA", "data"))
 
 SCHEMA = """
 create table if not exists tags (uuid text primary key, title text);
@@ -227,8 +248,8 @@ create table if not exists observations (
 
 
 def db() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(exist_ok=True)
-    con = sqlite3.connect(DB_PATH)
+    data_dir().mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(data_dir() / "pricewatch.sqlite")
     con.executescript(SCHEMA)
     return con
 
@@ -360,7 +381,7 @@ def main() -> None:
 
     rp = sub.add_parser("report", help="lag HTML-rapport fra lokal database")
     rp.add_argument("--tag", help="bare denne gruppen")
-    rp.add_argument("-o", "--out", default=str(Path(__file__).with_name("report.html")))
+    rp.add_argument("-o", "--out", default="report.html")
     args = p.parse_args()
 
     if args.cmd == "report":
@@ -379,14 +400,7 @@ def main() -> None:
     if not (args.uuid or args.all or args.tag):
         p.error("oppgi <uuid>, --tag eller --all")
 
-    watches = list_watches()
-    if args.tag:
-        tag_uuid = resolve_tag(args.tag)
-        uuids = [u for u, w in watches.items() if tag_uuid in (w.get("tags") or [])]
-    elif args.all:
-        uuids = list(watches)
-    else:
-        uuids = [args.uuid]
+    uuids, watches = select_watches(args.tag, args.all, args.uuid)
 
     if args.cmd == "sync":
         sync(uuids, watches)
