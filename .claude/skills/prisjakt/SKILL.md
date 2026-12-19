@@ -33,8 +33,11 @@ For hver modell, med `base` = modellnummeret uten `R` + sifre på slutten (`AC09
      .filter(x => x.name)
    ```
    Velg treffet der navnet inneholder `base` (uten forskjell på store og små bokstaver, f.eks. «Ac4221/11»).
-   Nabomodeller som `AC4220/12` for `AC4221/11` er **ikke** treff. Er det ingen eksakte treff: noter
-   «ikke funnet» og gå videre.
+   Nabomodeller som `AC4220/12` for `AC4221/11` er **ikke** treff.
+   Har ingen navn hele `base`, men et navn slutter på første del (før `/`, f.eks. «… AC0951» for
+   `AC0951/13`): åpne produktsiden og godta treffet bare hvis sideteksten inneholder `base`
+   (`document.body.innerText.toUpperCase().includes(base)`, typisk i butikktilbudene). Si i tabellen at
+   treffet er bekreftet slik. Ellers: noter «ikke funnet» og gå videre.
 3. Åpne produktsiden og les prisen fra sidetittelen, som er `«<navn> - fra 1 779 kr»`:
    ```js
    document.title.match(/fra ([\d\s\u00a0]+(?:,\d+)?) kr/)?.[1]
