@@ -10,7 +10,7 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 ## Status
 
 **Ferdig og verifisert på Home Assistant (2026-12-19)**
-- Appen er installert som `local_pricewatch` (nå v1.1.0) og kjører. Bygget med
+- Appen er installert som `local_pricewatch` (nå v1.2.0) og kjører. Bygget med
   `base-python:3.14-alpine3.24` gikk uten feil. boot: auto, ingress_panel: på (vises som **Prisoversikt**).
 - Første sync fra HA: 397 snapshots i 3 kategorier, rapport med 107 produkter.
 - Via Ingress-proxyen: `GET /` gir rapporten (med «Oppdater nå»), `GET status` gir OK, og `POST sync`
@@ -18,25 +18,30 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 - Options er satt fra `.env` (Cloudflare-adressen brukes; intern adresse er ikke vurdert ennå).
 - Samba share (`core_samba`) ble startet for å kopiere koden. Den sto stoppet før (boot manual).
   Brukeren vil ha den på inntil videre.
-- v1.1.0 (ikke committet ennå): HA-native design. Rapporten leser temavariablene til HA fra
+- v1.1.0: HA-native design. Rapporten leser temavariablene til HA fra
   foreldrevinduet (Ingress har samme opprinnelse) og følger lys/mørk modus og primærfarge. Elementene er
   bygget som ha-card, ha-data-table, søkefelt, ha-switch og chips, med MDI-ikoner. Verktøylinjen skjules under 870px,
   der HA viser sin egen. Testet med skjermbilde lokalt (lyst, og mørkt via en testside), og oppdatert på HA.
+- v1.2.0: produktvisning og mobilvisning. Søk, «Tilgjengelige» og «Oppdater nå» på én linje (siste henting
+  i tooltip), kategoristatus ved tittelen. Klikk på et produkt åpner `#p/<kategori>|<modell>` med nøkkeltall,
+  graf med krysshår, alle endringer og tilbakeknapp. Under 600px: kompakt liste og filtre bak søkeknappen.
+  Testet lokalt i nettleseren (1280px og 375px), deployet til HA og sjekket via Ingress (`GET /`, `status`).
 
 **Ikke verifisert**
-- Visuell sjekk av panelet i HA-grensesnittet (tooltip og klikk inne i Ingress-iframen).
+- Visuell sjekk av panelet i HA-grensesnittet og HA-appen på mobil (tooltip, produktvisning og
+  tilbakeknapp inne i Ingress-iframen).
 - Norske menynavn i README («Innstillinger → Apper → Appbutikk») er gjettet.
 - `watchdog` er av; vurder å slå den på.
 
 **Git**
-- Én commit: `a50ff47` (før app-arbeidet). Alt app-arbeid er **ikke committet**. Ingen remote.
+- Alt er committet: `a50ff47` (CLI), `10dfa9a` (HA-app), `3373702` (v1.1.0), `40a095b` (v1.2.0).
+  Ingen remote.
 
 ## Neste steg
 
-1. Brukeren sjekker panelet i HA-grensesnittet.
+1. Brukeren sjekker panelet i HA-grensesnittet, også på mobil.
 2. Spør om Samba skal stoppes igjen (den var stoppet før vi startet den).
-3. Spør om commit av app-arbeidet.
-4. Eventuelt: intern adresse til changedetection (slipper Cloudflare), watchdog, ikon/logo
+3. Eventuelt: intern adresse til changedetection (slipper Cloudflare), watchdog, ikon/logo
    (`icon.png`/`logo.png` i `pricewatch/`).
 
 ## Mulige forbedringer (ikke bestilt)
