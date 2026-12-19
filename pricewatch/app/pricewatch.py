@@ -19,6 +19,7 @@ Bruk:
   python pricewatch.py history --all --changes --csv priser.csv
   python pricewatch.py sync --tag Philips            # hent nye snapshots til data/pricewatch.sqlite
   python pricewatch.py report --tag Philips          # lag report.html fra databasen
+  python pricewatch.py prisjakt AC4221/11R1 5307      # legg inn laveste Prisjakt-pris (uten pris: vis)
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -247,6 +249,12 @@ create table if not exists observations (
 """
 
 
+# Manuelt innlagte Prisjakt-priser (laveste pris for ny modell) lagres som observations-rader med
+# denne watch_uuid. Den finnes aldri i watches-tabellen, så sync og rapportens kategorier ser dem ikke.
+# Bare add_ref_price/delete_ref_price skriver slike rader. price = Prisjakt-pris, list_price = null.
+REF_SOURCE = "prisjakt"
+
+
 def db() -> sqlite3.Connection:
     data_dir().mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(data_dir() / "pricewatch.sqlite")
@@ -285,6 +293,57 @@ def sync(uuids: list[str], watches: dict, workers: int = 8) -> None:
     con.close()
 
 
+def parse_price(text: str | float) -> float:
+    """'5 307', '5307,50' eller 5307 -> 5307.0"""
+    if isinstance(text, (int, float)):
+        return float(text)
+    try:
+        return float(re.sub(r"[\s\u00a0]|kr", "", str(text), flags=re.I).replace(",", "."))
+    except ValueError:
+        raise ValueError(f"Ugyldig pris: {text}") from None
+
+
+def add_ref_price(model: str, price: str | float, name: str | None = None, ts: int | None = None) -> dict:
+    """Legg inn laveste Prisjakt-pris for en modell (for en ny, ikke-renovert enhet)."""
+    model = model.strip().upper()
+    value = parse_price(price)
+    if not value > 0:
+        raise ValueError("Prisen må være større enn 0")
+    con = db()
+    try:
+        known = con.execute(
+            "select 1 from observations o join watches w on w.uuid = o.watch_uuid where o.model = ? limit 1",
+            (model,)).fetchone()
+        if not known:
+            raise ValueError(f"Ukjent modell: {model}")
+        ts = int(ts or time.time())
+        con.execute("insert or replace into observations values (?, ?, ?, ?, ?, null)",
+                    (REF_SOURCE, ts, model, (name or "").strip() or None, value))
+        con.commit()
+    finally:
+        con.close()
+    return {"model": model, "ts": ts, "price": value}
+
+
+def delete_ref_price(model: str, ts: int) -> bool:
+    con = db()
+    try:
+        n = con.execute("delete from observations where watch_uuid = ? and model = ? and ts = ?",
+                        (REF_SOURCE, model.strip().upper(), int(ts))).rowcount
+        con.commit()
+    finally:
+        con.close()
+    return n > 0
+
+
+def ref_prices(con: sqlite3.Connection) -> dict[str, list]:
+    out: dict[str, list] = {}
+    for model, ts, price, name in con.execute(
+            "select model, ts, price, name from observations where watch_uuid = ? order by ts", (REF_SOURCE,)):
+        out.setdefault(model, []).append([ts, price, name])
+    return out
+
+
 def build_report_data(tag: str | None) -> dict:
     con = db()
     tag_uuid = None
@@ -294,6 +353,7 @@ def build_report_data(tag: str | None) -> dict:
             sys.exit(f"Fant ikke tag '{tag}' i databasen. Kjør sync først.")
         tag_uuid = rows[0][0]
 
+    refs = ref_prices(con)
     categories = []
     for uuid, label, url, tags, last_checked in con.execute("select * from watches order by label"):
         if tag_uuid and tag_uuid not in json.loads(tags or "[]"):
@@ -338,6 +398,7 @@ def build_report_data(tag: str | None) -> dict:
                 "first_seen": min(obs),
                 "last_seen": max(obs),
                 "timeline": timeline,
+                "ref": refs.get(model, []),   # [[ts, Prisjakt-pris, navn], ...] eldste først
             })
         categories.append({
             "uuid": uuid, "label": label, "url": url,
@@ -379,6 +440,12 @@ def main() -> None:
     sy.add_argument("--tag", help="gruppe (navn eller uuid)")
     sy.add_argument("--all", action="store_true")
 
+    pj = sub.add_parser("prisjakt", help="legg inn eller vis laveste Prisjakt-pris for en modell")
+    pj.add_argument("model", help="modellnummer som i rapporten, f.eks. AC4221/11R1")
+    pj.add_argument("pris", nargs="?", help="laveste pris for ny modell, f.eks. 5307. Uten pris: vis historikk")
+    pj.add_argument("--navn", help="produktnavnet på Prisjakt (valgfritt)")
+    pj.add_argument("--slett", type=int, metavar="TS", help="slett innlegget med dette tidspunktet (Unix-sekunder)")
+
     rp = sub.add_parser("report", help="lag HTML-rapport fra lokal database")
     rp.add_argument("--tag", help="bare denne gruppen")
     rp.add_argument("-o", "--out", default="report.html")
@@ -386,6 +453,26 @@ def main() -> None:
 
     if args.cmd == "report":
         write_report(args.tag, Path(args.out))
+        return
+
+    if args.cmd == "prisjakt":
+        try:
+            if args.slett:
+                print("Slettet" if delete_ref_price(args.model, args.slett) else "Fant ikke innlegget")
+            elif args.pris:
+                r = add_ref_price(args.model, args.pris, args.navn)
+                print(f"Lagret {r['model']}: {r['price']:.2f} kr ({r['ts']})")
+            else:
+                con = db()
+                rows = ref_prices(con).get(args.model.strip().upper(), [])
+                con.close()
+                for ts, price, name in rows:
+                    when = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")
+                    print(f"{ts}  {when}  {price:10.2f} kr  {name or ''}")
+                if not rows:
+                    print("Ingen Prisjakt-priser lagt inn for", args.model)
+        except ValueError as e:
+            sys.exit(str(e))
         return
 
     if args.cmd == "list":

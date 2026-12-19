@@ -6,7 +6,10 @@ PRICEWATCH_OPTIONS når den kjøres lokalt for testing.
 Endepunkter (relative, så de virker bak Ingress-prefikset):
   GET  /        rapporten (eller en venteside før første sync er ferdig)
   GET  status   JSON med tidspunkt og feil fra siste kjøring
+  GET  products JSON-liste med produktene i rapporten (modell, navn, status, priser, siste Prisjakt-pris)
   POST sync     start en sync nå
+  POST prisjakt JSON {model, price, name?} lagrer laveste Prisjakt-pris, eller {model, delete: ts}
+                sletter et innlegg. Rapporten skrives på nytt.
 """
 
 from __future__ import annotations
@@ -108,6 +111,15 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0].rstrip("/")
         if path.endswith("/status") or path == "status":
             self._send(200, json.dumps(state).encode(), "application/json")
+        elif path.endswith("products"):
+            rows = []
+            for c in pricewatch.build_report_data(OPTS["tag"])["categories"]:
+                for pr in c["products"]:
+                    ref = pr["ref"][-1] if pr["ref"] else None
+                    rows.append({"model": pr["model"], "name": pr["name"], "category": c["label"],
+                                 "state": pr["state"], "price": pr["price"], "list_price": pr["list_price"],
+                                 "prisjakt": ref[1] if ref else None, "prisjakt_ts": ref[0] if ref else None})
+            self._send(200, json.dumps(rows, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif REPORT.exists():
             self._send(200, REPORT.read_bytes(), "text/html; charset=utf-8")
         else:
@@ -118,11 +130,35 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if not self._allowed():
             return
-        if self.path.split("?")[0].rstrip("/").endswith("sync"):
+        path = self.path.split("?")[0].rstrip("/")
+        if path.endswith("sync"):
             wake.set()
             self._send(202, json.dumps({"started": True}).encode(), "application/json")
+        elif path.endswith("prisjakt"):
+            self._prisjakt()
         else:
             self._send(404, b"", "text/plain")
+
+    def _prisjakt(self) -> None:
+        def reply(code: int, obj: dict) -> None:
+            self._send(code, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            model = str(body.get("model") or "")
+            with lock:  # ikke skriv mens en sync pågår
+                if body.get("delete"):
+                    if not pricewatch.delete_ref_price(model, int(body["delete"])):
+                        return reply(404, {"error": "Fant ikke innlegget"})
+                    result = {"deleted": int(body["delete"])}
+                else:
+                    result = pricewatch.add_ref_price(model, body.get("price"), body.get("name"))
+                pricewatch.write_report(OPTS["tag"], REPORT)
+            log.info("Prisjakt %s: %s", model, result)
+            reply(200, result)
+        except (ValueError, TypeError) as e:
+            reply(400, {"error": str(e)})
+        except SystemExit as e:
+            reply(500, {"error": str(e)})
 
     def log_message(self, fmt, *args) -> None:  # stille tilgangslogg
         pass

@@ -47,6 +47,7 @@
     --row-hover: rgba(var(--rgb-primary-text-color), .04);
     --good: var(--success-color);
     --chip-bg: color-mix(in srgb, var(--secondary-text-color) 15%, transparent);
+    --ref: var(--warning-color, #ff9800);
     --radius: var(--ha-card-border-radius, 12px);
   }
   * { box-sizing: border-box; }
@@ -238,6 +239,26 @@
   .stat .k { font-size: 12px; color: var(--text-secondary); }
   .stat .v { font-size: 20px; line-height: 28px; font-variant-numeric: tabular-nums; }
   .chart-box { padding: 12px 16px 8px; }
+  .ref-body { padding: 0 16px 16px; display: flex; flex-wrap: wrap; gap: 12px 32px; align-items: flex-start; }
+  .ref-now .v { font-size: 20px; line-height: 28px; font-variant-numeric: tabular-nums; }
+  .ref-now .k, .ref-hist { font-size: 12px; color: var(--text-secondary); }
+  .ref-cmp { margin-top: 4px; }
+  .ref-cmp.good { color: var(--good); font-weight: 500; }
+  .ref-cmp.bad { color: var(--error-color); font-weight: 500; }
+  .ref-form { display: none; align-items: center; gap: 8px; flex-wrap: wrap; }
+  body.app .ref-form { display: flex; }
+  .ref-form input {
+    height: 40px; width: 170px; padding: 0 12px; border: 1px solid var(--outline-color, var(--divider-color)); border-radius: 20px;
+    background: var(--surface-1); color: var(--text-primary); font: inherit;
+  }
+  .ref-form input:focus { outline: none; border-color: var(--primary-color); }
+  .ref-form .msg { font-size: 12px; color: var(--error-color); flex-basis: 100%; min-height: 0; }
+  .ref-hist table { font-size: 12px; width: auto; }
+  .ref-hist td { height: 28px; padding: 0 12px 0 0; border: none; }
+  .ref-del { display: none; border: none; background: none; color: var(--text-secondary); cursor: pointer; padding: 2px; border-radius: 50%; }
+  body.app .ref-del { display: inline-flex; }
+  .ref-del:hover { color: var(--error-color); background: var(--row-hover); }
+  .ref-del svg.mdi { width: 16px; height: 16px; }
   .xh-label { min-height: 1.4em; margin: 0; }
   .changes td, .changes th { height: 44px; }
   .changes tr.s-x td { color: var(--text-secondary); }
@@ -323,7 +344,7 @@ const DATA = /*__DATA__*/null;
 const THEME_VARS = [
   "--primary-color", "--accent-color", "--primary-background-color", "--secondary-background-color",
   "--card-background-color", "--primary-text-color", "--secondary-text-color", "--disabled-text-color",
-  "--divider-color", "--outline-color", "--success-color", "--error-color", "--rgb-primary-text-color",
+  "--divider-color", "--outline-color", "--success-color", "--error-color", "--warning-color", "--rgb-primary-text-color",
   "--app-header-background-color", "--app-header-text-color", "--app-header-border-bottom", "--header-height",
   "--ha-card-background", "--ha-card-border-radius", "--ha-card-border-color", "--ha-card-border-width",
   "--ha-card-box-shadow", "--ha-card-header-font-size", "--switch-unchecked-button-color",
@@ -356,6 +377,7 @@ const ICON = {
   open: "M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z",
   back: "M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z",
   chevron: "M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z",
+  close: "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z",
 };
 const svgIcon = (d, cls = "mdi") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 
@@ -389,6 +411,7 @@ function visibleChanges(p) {
 }
 const fmtNumDate = ts => new Date(ts * 1000).toLocaleDateString("nb-NO", { day: "2-digit", month: "2-digit", year: "2-digit" });
 const discountOf = (price, list) => price != null && list ? Math.round((1 - price / list) * 100) : null;
+const prisjaktUrl = m => `https://www.prisjakt.no/search?search=${encodeURIComponent(m.replace(/R\d*$/, ""))}`;   // uten R1 (renovert)
 const googleUrl = m => `https://www.google.com/search?q=${encodeURIComponent('"' + m + '"')}`;
 
 const COLS = [
@@ -397,6 +420,7 @@ const COLS = [
   { key: "price", label: "Siste pris", type: "num" },
   { key: "list_price", label: "Siste utsalgspris", type: "num", title: "Foreslått utsalgspris (veiledende) ved siste observerte pris" },
   { key: "discount", label: "Rabatt", type: "num" },
+  { key: "ref_price", label: "Prisjakt", type: "num", title: "Laveste pris for ny modell på Prisjakt (lagt inn for hånd)" },
   { key: "max", label: "Høyeste observerte pris", type: "num" },
   { key: "min", label: "Laveste observerte pris", type: "num" },
 ];
@@ -404,6 +428,8 @@ const COLS = [
 const byId = {};
 for (const c of DATA.categories) for (const p of c.products) {
   p.discount = discountOf(p.price, p.list_price);
+  p.refLast = p.ref && p.ref.length ? p.ref[p.ref.length - 1] : null;
+  p.ref_price = p.refLast ? p.refLast[1] : null;
   p.cat = c;
   p.id = c.uuid + "|" + p.model;
   byId[p.id] = p;
@@ -459,6 +485,7 @@ function cellHtml(p, col) {
   if (col.key === "model") return `<a class="model" href="${googleUrl(v)}" ` +
     `target="_blank" rel="noopener" title="Søk etter ${esc(v)} på Google">${esc(v)}</a>`;
   if (col.key === "discount") return v == null ? `<span class="dash">–</span>` : `${v} %`;
+  if (col.key === "ref_price" && v != null) return `<span title="Lagt inn ${fmtDate(p.refLast[0])}">${fmtPrice(v)}</span>`;
   if (v == null) return `<span class="dash">–</span>`;
   if (col.key === "price" && p.min != null && p.state === "a" && v <= p.min) return `<span class="low" title="Laveste observerte pris">${fmtPrice(v)}</span>`;
   return fmtPrice(v);
@@ -572,8 +599,9 @@ function niceTicks(lo, hi, n = 4) {
 // Skala for grafen: brukes både til tegning og til krysshåret
 function chartGeom(p, W, H) {
   const c = p.cat;
-  const t0 = c.start, t1 = Math.max(c.end, t0 + 1);
-  const vals = p.timeline.flatMap(r => [r[1], r[2]]).filter(v => v != null);
+  const ref = p.ref || [];
+  const t0 = c.start, t1 = Math.max(c.end, t0 + 1, ...ref.map(r => r[0]));
+  const vals = p.timeline.flatMap(r => [r[1], r[2]]).concat(ref.map(r => r[1])).filter(v => v != null);
   if (!vals.length) return null;
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = (hi - lo) * 0.12 || hi * 0.1;
@@ -613,6 +641,14 @@ function chartSvg(p, W = 452, H = 190) {
     if (inGap) gaps += `M${x(last.to).toFixed(1)},${y(last.price).toFixed(1)}H${x(s.from).toFixed(1)}V${y(s.price).toFixed(1)}`;
     last = s; inGap = false;
   }
+  // Prisjakt (ny): trapp fra hvert innlegg til neste, med punkt der prisen ble lagt inn
+  const ref = p.ref || [];
+  let refPath = "", refDots = "";
+  ref.forEach((r, i) => {
+    const x0 = x(r[0]), x1 = x(i + 1 < ref.length ? ref[i + 1][0] : t1), yy = y(r[1]);
+    refPath += `${i ? "V" : "M" + x0.toFixed(1) + ","}${yy.toFixed(1)}H${x1.toFixed(1)}`;
+    refDots += `<circle cx="${x0.toFixed(1)}" cy="${yy.toFixed(1)}" r="3.5" fill="var(--ref)"/>`;
+  });
   let grid = "";
   for (const v of g.ticks) {
     grid += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/>` +
@@ -632,14 +668,17 @@ function chartSvg(p, W = 452, H = 190) {
     `<path d="${line("list")}" fill="none" stroke="var(--text-secondary)" stroke-width="1.5" stroke-dasharray="4 3"/>` +
     `<path d="${gaps}" fill="none" stroke="var(--text-secondary)" stroke-width="1.5" stroke-dasharray="0.5 4" stroke-linecap="round" opacity=".8"/>` +
     `<path d="${line("price")}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/>` +
+    (refPath ? `<path d="${refPath}" fill="none" stroke="var(--ref)" stroke-width="1.5" opacity=".85"/>${refDots}` : "") +
     strip + axis +
     `<g class="xh" style="display:none"><line y1="${M.t}" y2="${stripY + STRIP_H}" stroke="var(--text-secondary)" stroke-width="1"/>` +
     `<circle r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/></g>` +
     `<rect class="hit" x="${M.l}" y="0" width="${W - M.l - M.r}" height="${stripY + STRIP_H}" fill="transparent"/></svg>`;
 }
 
+const legend = p => LEGEND.replace("<!--ref-->", p.ref && p.ref.length
+  ? `<span><i style="background:var(--ref);height:3px"></i>Prisjakt (ny)</span>` : "");
 const LEGEND =
-  `<div class="legend"><span><i style="background:var(--series-1);height:3px"></i>Pris</span>` +
+  `<div class="legend"><span><i style="background:var(--series-1);height:3px"></i>Pris</span><!--ref-->` +
   `<span><i style="border-top:2px dotted var(--text-secondary);height:0;background:none"></i>Ikke tilgjengelig</span>` +
   `<span><i style="border-top:2px dashed var(--text-secondary);height:0;background:none"></i>Foreslått utsalgspris</span>` +
   `<span><i style="background:var(--avail)"></i>På siden med pris</span>` +
@@ -655,8 +694,9 @@ function tipHtml(p) {
   const rows = vis.slice().reverse().slice(0, 8).map(r =>
     `<tr><td>${fmtDate(r[0])}</td><td class="num">${fmtPrice(r[1])}</td><td class="num">${fmtPrice(r[2])}</td><td>${STATE[r[3]]}</td></tr>`).join("");
   return `<div class="t-name">${esc(p.name)}</div>` +
-    `<div class="t-sub">${esc(p.model)} · ${STATE[p.state]} · sist sett ${fmtDate(p.last_seen)}</div>` +
-    chartSvg(p) + LEGEND +
+    `<div class="t-sub">${esc(p.model)} · ${STATE[p.state]} · sist sett ${fmtDate(p.last_seen)}` +
+    `${p.refLast ? ` · Prisjakt ${fmtShort(p.refLast[1])}` : ""}</div>` +
+    chartSvg(p) + legend(p) +
     `<table><thead><tr><th>Fra</th><th class="num">Pris</th><th class="num">Utsalgspris</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>` +
     `<div class="hint">${vis.length > 8 ? `Viser de 8 siste av ${vis.length} endringer. ` : ""}Klikk for å se alle endringer.</div>`;
 }
@@ -724,13 +764,63 @@ function productHtml(p) {
       stat("Laveste observerte", fmtShort(p.min)) +
       stat("Høyeste observerte", fmtShort(p.max)) +
       stat("Sist sett", fmtDate(p.last_seen)) +
-    `</div></section>` +
-    `<section class="card"><div class="chart-box"><div class="chart-slot"></div>${LEGEND}<div class="xh-label t-sub"></div></div></section>` +
+    `</div></section>` + refCard(p) +
+    `<section class="card"><div class="chart-box"><div class="chart-slot"></div>${legend(p)}<div class="xh-label t-sub"></div></div></section>` +
     `<section class="card"><div class="card-header"><div class="heading"><h2>Endringer</h2><span class="meta">${tl.length} totalt</span></div>` +
     `<a class="ha-button" href="${esc(p.cat.url)}" target="_blank" rel="noopener" title="Åpne kategorien hos Philips">${svgIcon(ICON.open)}<span class="label">Åpne hos Philips</span></a></div>` +
     `<div class="table-wrap"><table class="changes"><thead><tr><th>Fra</th><th class="num">Pris</th><th class="num">Utsalgspris</th>` +
     `<th class="num disc">Rabatt</th><th>Status</th></tr></thead><tbody>${changes}</tbody></table></div></section>`;
 }
+
+function refCard(p) {
+  const r = p.refLast;
+  let now = `<div class="ref-now"><div class="k">Ingen pris lagt inn ennå.</div></div>`;
+  if (r) {
+    const diff = p.price != null ? Math.round((1 - p.price / r[1]) * 100) : null;
+    const cmp = diff == null ? "" : diff > 0
+      ? `<div class="ref-cmp good">Siste pris er ${diff} % under ny-pris</div>`
+      : diff < 0 ? `<div class="ref-cmp bad">Siste pris er ${-diff} % over ny-pris</div>`
+      : `<div class="ref-cmp">Samme som ny-pris</div>`;
+    now = `<div class="ref-now"><div class="v">${fmtShort(r[1])}</div>` +
+      `<div class="k">Lagt inn ${fmtDateTime(r[0])}${r[2] ? " · " + esc(r[2]) : ""}</div>${cmp}</div>`;
+  }
+  const hist = (p.ref || []).slice().reverse().map(h =>
+    `<tr><td>${fmtDate(h[0])}</td><td class="num">${fmtShort(h[1])}</td>` +
+    `<td><button class="ref-del" type="button" data-ts="${h[0]}" title="Slett" aria-label="Slett ${fmtShort(h[1])} fra ${fmtDate(h[0])}">${svgIcon(ICON.close)}</button></td></tr>`).join("");
+  return `<section class="card"><div class="card-header"><div class="heading"><h2>Prisjakt</h2>` +
+    `<span class="meta">laveste pris for ny modell</span></div>` +
+    `<a class="ha-button" href="${prisjaktUrl(p.model)}" target="_blank" rel="noopener" title="Søk etter ${esc(p.model.replace(/R\d*$/, ""))} på Prisjakt">` +
+    `${svgIcon(ICON.open)}<span class="label">Søk på Prisjakt</span></a></div>` +
+    `<div class="ref-body">${now}` +
+    `<form class="ref-form" data-model="${esc(p.model)}"><input name="price" inputmode="decimal" autocomplete="off" ` +
+    `placeholder="Laveste pris, kr" aria-label="Laveste pris på Prisjakt i kroner" required>` +
+    `<button class="ha-button" type="submit">Lagre</button><div class="msg" role="alert"></div></form>` +
+    (hist ? `<div class="ref-hist"><table><tbody>${hist}</tbody></table></div>` : "") +
+    `</div></section>`;
+}
+
+async function postRef(body) {
+  const r = await fetch("prisjakt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Feil ${r.status}`);
+  location.reload();   // rapporten er skrevet på nytt; hashen beholder produktet
+}
+productView.addEventListener("submit", async e => {
+  const form = e.target.closest(".ref-form");
+  if (!form) return;
+  e.preventDefault();
+  const msg = form.querySelector(".msg"), btn = form.querySelector("button");
+  msg.textContent = ""; btn.disabled = true;
+  try { await postRef({ model: form.dataset.model, price: form.price.value }); }
+  catch (err) { msg.textContent = err.message; btn.disabled = false; }
+});
+productView.addEventListener("click", async e => {
+  const b = e.target.closest(".ref-del");
+  if (!b || !current) return;
+  if (!confirm("Slette denne Prisjakt-prisen?")) return;
+  try { await postRef({ model: current.model, delete: +b.dataset.ts }); }
+  catch (err) { alert(err.message); }
+});
 
 let current = null;
 function drawProductChart() {
@@ -763,7 +853,7 @@ function route() {
 addEventListener("hashchange", route);
 let resizeTimer;
 addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawProductChart, 150); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && current) goBack(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && current && !e.target.closest("input")) goBack(); });
 route();
 
 // Krysshår i produktgrafen (mus og berøring)
@@ -786,7 +876,8 @@ function crosshair(e) {
   if (row[1] != null) { circ.style.display = ""; circ.setAttribute("cx", loc.x); circ.setAttribute("cy", g.y(row[1])); }
   else circ.style.display = "none";
   label.textContent = `${fmtDate(t)}: ${row[1] != null ? fmtPrice(row[1]) : "ingen pris"}` +
-    `${row[2] != null ? " (utsalgspris " + fmtPrice(row[2]) + ")" : ""} · ${STATE[row[3]]}`;
+    `${row[2] != null ? " (utsalgspris " + fmtPrice(row[2]) + ")" : ""} · ${STATE[row[3]]}` +
+    (() => { const r = (p.ref || []).filter(r => r[0] <= t).pop(); return r ? ` · Prisjakt ${fmtShort(r[1])}` : ""; })();
 }
 productView.addEventListener("pointermove", crosshair);
 productView.addEventListener("pointerdown", crosshair);
@@ -809,6 +900,7 @@ productView.addEventListener("pointerdown", crosshair);
   const disarm = () => { armed = false; clearTimeout(armTimer); info.hidden = true; };
   const bubble = html => { info.innerHTML = html; info.hidden = false; };
   btn.hidden = false; show(st);
+  document.body.classList.add("app");
   btn.addEventListener("click", async () => {
     if (!armed) {
       try { st = await getStatus(); show(st); } catch { /* vis forrige status */ }

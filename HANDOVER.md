@@ -10,7 +10,7 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 ## Status
 
 **Ferdig og verifisert på Home Assistant (2026-12-19)**
-- Appen er installert som `local_pricewatch` (nå v1.3.1) og kjører. Bygget med
+- Appen er installert som `local_pricewatch` (nå v1.4.0) og kjører. Bygget med
   `base-python:3.14-alpine3.24` gikk uten feil. boot: auto, ingress_panel: på (vises som **Prisoversikt**).
 - Første sync fra HA: 397 snapshots i 3 kategorier, rapport med 107 produkter.
 - Via Ingress-proxyen: `GET /` gir rapporten (med «Oppdater nå»), `GET status` gir OK, og `POST sync`
@@ -30,6 +30,10 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
   like påfølgende rader slås sammen; grå prikket linje i grafen over hull i prisen;
   kategoripillene ligger i søkelinjen og kan sveipes/dras; «Oppdater nå» viser siste henting ved første
   trykk og henter ved andre. Testet lokalt (1280, 900 og 375px), deployet og sjekket via Ingress.
+- v1.4.0: Prisjakt-priser lagt inn for hånd (`observations` med `watch_uuid='prisjakt'`). Produktsiden har
+  boks med siste pris, sammenligning, historikk, prisfelt og sletting (`POST prisjakt`); oransje linje i grafen;
+  kolonne «Prisjakt» i tabellen; CLI `prisjakt`. Testet lokalt på kopi av databasen (CLI, lagring, feil, sletting,
+  1280px og 375px).
 
 **Ikke verifisert**
 - Visuell sjekk av panelet i HA-grensesnittet og HA-appen på mobil (tooltip, produktvisning og

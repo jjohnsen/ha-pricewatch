@@ -20,6 +20,7 @@ pricewatch/                     HA-appen (Docker build context)
   app/server.py                 app-server: sync-løkke + HTTP for Ingress
 .env / .env.example             nøkler for lokal CLI (.env er gitignored)
 .mcp.json                       ha-mcp-URL (hemmelig, gitignored)
+.claude/skills/prisjakt/         skill: slå opp og lagre laveste Prisjakt-pris
 data/pricewatch.sqlite          lokal database (gitignored)
 report.html                     generert rapport (gitignored)
 ```
@@ -32,6 +33,7 @@ python pricewatch/app/pricewatch.py snapshot <uuid> [timestamp]
 python pricewatch/app/pricewatch.py sync --tag Philips       # inkrementell, bare nye snapshots
 python pricewatch/app/pricewatch.py report --tag Philips     # -> report.html
 python pricewatch/app/pricewatch.py history --tag Philips --changes --csv x.csv
+python pricewatch/app/pricewatch.py prisjakt AC4221/11R1 5307    # laveste Prisjakt-pris (uten pris: vis)
 ```
 
 Sett `PYTHONIOENCODING=utf-8` i Git Bash, ellers blir æøå feil i konsollen.
@@ -44,7 +46,7 @@ PRICEWATCH_OPTIONS=<mappe>/options.json PRICEWATCH_DATA=<mappe> PRICEWATCH_PORT=
 `options.json` har samme nøkler som `config.yaml` (`base_url`, `api_key`, `cf_access_client_id`,
 `cf_access_client_secret`, `tag`, `interval_minutes`). Når `PRICEWATCH_OPTIONS` er satt, slipper
 serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkter: `GET /`,
-`GET status`, `POST sync`, alle relative fordi Ingress legger på et prefiks.
+`GET status`, `GET products`, `POST sync`, `POST prisjakt`, alle relative fordi Ingress legger på et prefiks.
 
 ## Konfigurasjon
 
@@ -72,6 +74,12 @@ serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkt
 - **«Siste utsalgspris»** = Philips' *Foreslått utsalgspris* (veiledende).
 - **Sidegrense:** hver watch følger bare `currentPage=0`, maks 12 produkter. «Ikke på siden» kan
   bety side 2. Kjent begrensning; løsningen er flere watches i samme gruppe.
+- **Prisjakt-priser** (laveste pris for *ny* modell, lagt inn for hånd) lagres som `observations`-rader med
+  `watch_uuid = 'prisjakt'` (`REF_SOURCE`), `price` = Prisjakt-pris, `list_price` = null. Den uuid-en finnes aldri
+  i `watches`, så sync og kategoriene ser dem ikke. Bare `add_ref_price`/`delete_ref_price` skriver dem, og
+  modellen må finnes hos en ekte watch. Prisjakt kjenner ikke `R1`-modellene: søk på modellnummeret uten `R1`.
+  Prisene i HA ligger i appens database, ikke i lokal `data/`.
+  Skillen `.claude/skills/prisjakt` slår opp prisene i nettleseren og lagrer dem via `POST prisjakt` i HA.
 - Gruppetilhørighet (`watches.tags`) oppdateres for alle kjente watches ved hver sync, så watches
   som er fjernet fra gruppen forsvinner fra rapporten.
 
