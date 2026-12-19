@@ -21,7 +21,7 @@ kategori under **Prisoversikt** i sidemenyen.
 - **Tilgjengelige** viser bare produkter som ligger ute nå.
 - Kategoripillene ligger på samme linje som søket. Sveip eller dra dem sidelengs for å se alle.
 - På mobil vises en kompakt liste; trykk på søkeknappen for å vise søk, filter og sortering.
-- Grafen viser en grå prikket linje der produktet ikke var tilgjengelig. Endringslisten viser bare oppføringer med pris.
+- Grafen viser en grå prikket linje der produktet ikke var tilgjengelig. Endringslisten skjuler oppføringer uten gyldig pris.
 - **Oppdater nå**: første trykk viser når det sist ble hentet, trykk igjen for å hente nye snapshots med en gang.
 - En pris teller bare når både pris og foreslått utsalgspris står på siden.
 - «Ikke på siden» kan også bety at produktet ligger på side 2 i kategorien: hver watch følger bare én side.
