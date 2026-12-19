@@ -10,7 +10,7 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 ## Status
 
 **Ferdig og verifisert på Home Assistant (2026-12-19)**
-- Appen er installert som `local_pricewatch` (nå v1.2.0) og kjører. Bygget med
+- Appen er installert som `local_pricewatch` (nå v1.3.0) og kjører. Bygget med
   `base-python:3.14-alpine3.24` gikk uten feil. boot: auto, ingress_panel: på (vises som **Prisoversikt**).
 - Første sync fra HA: 397 snapshots i 3 kategorier, rapport med 107 produkter.
 - Via Ingress-proxyen: `GET /` gir rapporten (med «Oppdater nå»), `GET status` gir OK, og `POST sync`
@@ -26,6 +26,10 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
   i tooltip), kategoristatus ved tittelen. Klikk på et produkt åpner `#p/<kategori>|<modell>` med nøkkeltall,
   graf med krysshår, alle endringer og tilbakeknapp. Under 600px: kompakt liste og filtre bak søkeknappen.
   Testet lokalt i nettleseren (1280px og 375px), deployet til HA og sjekket via Ingress (`GET /`, `status`).
+- v1.3.0: endringslister viser bare oppføringer med pris; grå prikket linje i grafen over hull i prisen;
+  kategoripillene ligger i søkelinjen og kan sveipes/dras; «Oppdater nå» viser siste henting ved første
+  trykk og henter ved andre. Testet lokalt (1280, 900 og 375px), deployet og sjekket via Ingress.
+- Åpent forslag: slå sammen like, påfølgende rader i endringslisten (samme pris når produktet kom tilbake).
 
 **Ikke verifisert**
 - Visuell sjekk av panelet i HA-grensesnittet og HA-appen på mobil (tooltip, produktvisning og
@@ -34,7 +38,7 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 - `watchdog` er av; vurder å slå den på.
 
 **Git**
-- Alt er committet: `a50ff47` (CLI), `10dfa9a` (HA-app), `3373702` (v1.1.0), `40a095b` (v1.2.0).
+- Alt er committet: `a50ff47` (CLI), `10dfa9a` (HA-app), `3373702` (v1.1.0), `40a095b` (v1.2.0) og v1.3.0.
   Ingen remote.
 
 ## Neste steg

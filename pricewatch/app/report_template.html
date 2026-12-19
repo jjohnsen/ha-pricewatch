@@ -91,7 +91,7 @@
   :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 
   /* Filterlinje: søk, bryter og «Oppdater nå» på én linje */
-  .filters { display: flex; gap: 8px 24px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
+  .filters { display: flex; gap: 8px 16px; align-items: center; flex-wrap: wrap; margin: 0 0 16px; }
   .filter-body { display: contents; }
   .search {
     display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; min-width: 240px; flex: 0 1 380px;
@@ -104,7 +104,18 @@
     height: 40px; padding: 0 12px; border: 1px solid var(--outline-color, var(--divider-color)); border-radius: 20px;
     background: var(--surface-1); color: var(--text-primary); font: inherit;
   }
-  #liveStatus { color: var(--error-color); font-size: 13px; min-width: 0; flex: 0 1 260px; cursor: help; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .refresh-wrap { position: relative; flex: none; }
+  #refresh.err::after {
+    content: ""; position: absolute; top: 4px; left: 22px; width: 8px; height: 8px; border-radius: 50%; background: var(--error-color);
+    box-shadow: 0 0 0 2px var(--surface-0);
+  }
+  #refresh { position: relative; }
+  .bubble {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; padding: 10px 14px; white-space: nowrap; font-size: 13px;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 4px 18px rgba(0,0,0,.22);
+  }
+  .bubble .k { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
+  .bubble .err { color: var(--error-color); white-space: normal; width: 260px; margin-top: 4px; }
   .mobile-only { display: none; }
 
   /* Bryter (ha-switch) */
@@ -123,8 +134,17 @@
   .switch input:focus-visible + .track { outline: 2px solid var(--primary-color); outline-offset: 4px; }
 
   /* Kategori-chips */
-  nav.chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
-  nav.chips a {
+  /* Kategori-piller: én linje, sveip eller dra sidelengs for å se alle */
+  nav.chips {
+    display: flex; gap: 8px; flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none;
+    user-select: none; -webkit-user-select: none;
+  }
+  nav.chips::-webkit-scrollbar { display: none; }
+  nav.chips.fade-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  nav.chips.fade-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px); mask-image: linear-gradient(to right, transparent, #000 32px); }
+  nav.chips.fade-l.fade-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
+  nav.chips.dragging a { cursor: grabbing; }
+  nav.chips a { flex: none; white-space: nowrap;
     display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 8px;
     border: 1px solid var(--outline-color, var(--divider-color)); color: var(--text-primary);
     text-decoration: none; font-weight: 500; font-size: 13px;
@@ -220,10 +240,6 @@
   .chart-box { padding: 12px 16px 8px; }
   .xh-label { min-height: 1.4em; margin: 0; }
   .changes td, .changes th { height: 44px; }
-  .changes tr.s-x td, .changes tr.s-u td { color: var(--text-secondary); }
-  .st { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; font-weight: 500;
-        background: var(--chip-bg); color: var(--text-secondary); white-space: nowrap; }
-  .st-a { background: color-mix(in srgb, var(--primary-color) 16%, transparent); color: var(--primary-text-color); }
   .d-short { display: none; }
   .delta { font-size: 12px; margin-left: 6px; }
   .delta.up { color: var(--error-color); }
@@ -237,11 +253,8 @@
     .filter-body.open { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; order: 10; flex-basis: 100%; padding: 4px 4px 8px; }
     .filter-body .search { flex: 1 1 100%; min-width: 0; }
     #refresh .label { display: none; }
-    #liveStatus { flex: 1 1 0; text-align: right; }
     #refresh { width: 40px; padding: 0; justify-content: center; border-radius: 50%; }
     #refresh svg.mdi { width: 24px; height: 24px; }
-    nav.chips { flex-wrap: nowrap; overflow-x: auto; margin-bottom: 8px; scrollbar-width: none; }
-    nav.chips a { flex: none; }
     .card-header { padding: 8px 4px 8px 12px; min-height: 48px; }
     .card-header h2 { font-size: 20px; line-height: 28px; }
     .card-header .range { display: none; }
@@ -283,14 +296,15 @@
           <option value="name:asc">Navn</option>
         </select>
       </div>
-      <span class="spacer"></span>
-      <span id="liveStatus"></span>
-      <button id="refresh" class="ha-button" type="button" hidden>
+      <nav class="chips" id="toc" aria-label="Kategorier"></nav>
+      <div class="refresh-wrap">
+      <button id="refresh" class="ha-button" type="button" aria-label="Oppdater" hidden>
         <svg class="mdi" viewBox="0 0 24 24"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"/></svg>
         <span class="label">Oppdater nå</span>
       </button>
+      <div id="refreshInfo" class="bubble" role="status" hidden></div>
+      </div>
     </div>
-    <nav class="chips" id="toc"></nav>
     <div id="cats"></div>
   </div>
   <div id="productView" hidden></div>
@@ -356,7 +370,6 @@ function fmtRange(a, b) {
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const STATE = { a: "På siden med pris", u: "På siden uten gyldig pris", x: "Ikke på siden" };
 const BADGE = { u: "Uten gyldig pris", x: "Ikke på siden" };
-const SHORT = { a: "Ute", u: "Uten pris", x: "Ikke på siden" };
 const fmtNumDate = ts => new Date(ts * 1000).toLocaleDateString("nb-NO", { day: "2-digit", month: "2-digit", year: "2-digit" });
 const discountOf = (price, list) => price != null && list ? Math.round((1 - price / list) * 100) : null;
 const googleUrl = m => `https://www.google.com/search?q=${encodeURIComponent('"' + m + '"')}`;
@@ -381,6 +394,33 @@ for (const c of DATA.categories) for (const p of c.products) {
 
 document.getElementById("toc").innerHTML = DATA.categories
   .map(c => `<a href="#c-${c.uuid}">${esc(c.label)}</a>`).join("");
+
+const toc = document.getElementById("toc");
+const updateFade = () => {
+  const max = toc.scrollWidth - toc.clientWidth;
+  toc.classList.toggle("fade-l", toc.scrollLeft > 2);
+  toc.classList.toggle("fade-r", toc.scrollLeft < max - 2);
+};
+toc.addEventListener("scroll", updateFade, { passive: true });
+addEventListener("resize", updateFade);
+requestAnimationFrame(updateFade);
+// Mus: dra sidelengs (berøring sveiper av seg selv)
+let tocDrag = null, tocSuppress = false;
+toc.addEventListener("dragstart", e => e.preventDefault());
+toc.addEventListener("pointerdown", e => {
+  if (e.pointerType === "mouse" && e.button === 0) tocDrag = { x: e.clientX, left: toc.scrollLeft, moved: false };
+});
+addEventListener("pointermove", e => {
+  if (!tocDrag) return;
+  const dx = e.clientX - tocDrag.x;
+  if (!tocDrag.moved && Math.abs(dx) > 5) { tocDrag.moved = true; toc.classList.add("dragging"); }
+  if (tocDrag.moved) toc.scrollLeft = tocDrag.left - dx;
+});
+addEventListener("pointerup", () => {
+  if (tocDrag?.moved) { tocSuppress = true; setTimeout(() => { tocSuppress = false; }, 0); }
+  tocDrag = null; toc.classList.remove("dragging");
+});
+toc.addEventListener("click", e => { if (tocSuppress) { e.preventDefault(); e.stopPropagation(); } }, true);
 
 // ------------------------------------------------------------ filtre
 const qEl = document.getElementById("q"), availEl = document.getElementById("onlyAvail");
@@ -549,6 +589,13 @@ function chartSvg(p, W = 452, H = 190) {
     }
     return d;
   };
+  // Grå prikket linje fra siste pris før et hull (ikke tilgjengelig / uten pris) til første pris etter
+  let gaps = "", last = null, inGap = false;
+  for (const s of segs) {
+    if (s.price == null) { if (last) inGap = true; continue; }
+    if (inGap) gaps += `M${x(last.to).toFixed(1)},${y(last.price).toFixed(1)}H${x(s.from).toFixed(1)}V${y(s.price).toFixed(1)}`;
+    last = s; inGap = false;
+  }
   let grid = "";
   for (const v of g.ticks) {
     grid += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/>` +
@@ -566,6 +613,7 @@ function chartSvg(p, W = 452, H = 190) {
                `<text x="${W - M.r}" y="${dateY}" text-anchor="end">${fmtDate(t1)}</text>`;
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" data-id="${esc(p.id)}" data-w="${W}" data-h="${H}">${grid}` +
     `<path d="${line("list")}" fill="none" stroke="var(--text-secondary)" stroke-width="1.5" stroke-dasharray="4 3"/>` +
+    `<path d="${gaps}" fill="none" stroke="var(--text-secondary)" stroke-width="1.5" stroke-dasharray="0.5 4" stroke-linecap="round" opacity=".8"/>` +
     `<path d="${line("price")}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/>` +
     strip + axis +
     `<g class="xh" style="display:none"><line y1="${M.t}" y2="${stripY + STRIP_H}" stroke="var(--text-secondary)" stroke-width="1"/>` +
@@ -575,6 +623,7 @@ function chartSvg(p, W = 452, H = 190) {
 
 const LEGEND =
   `<div class="legend"><span><i style="background:var(--series-1);height:3px"></i>Pris</span>` +
+  `<span><i style="border-top:2px dotted var(--text-secondary);height:0;background:none"></i>Ikke tilgjengelig</span>` +
   `<span><i style="border-top:2px dashed var(--text-secondary);height:0;background:none"></i>Foreslått utsalgspris</span>` +
   `<span><i style="background:var(--avail)"></i>På siden med pris</span>` +
   `<span><i style="background:var(--nopris)"></i>Uten gyldig pris</span>` +
@@ -585,13 +634,14 @@ const tip = document.getElementById("tip");
 const canHover = matchMedia("(hover: hover) and (pointer: fine)");
 
 function tipHtml(p) {
-  const rows = p.timeline.slice().reverse().slice(0, 8).map(r =>
-    `<tr><td>${fmtDate(r[0])}</td><td class="num">${fmtPrice(r[1])}</td><td class="num">${fmtPrice(r[2])}</td><td>${STATE[r[3]]}</td></tr>`).join("");
+  const priced = p.timeline.filter(r => r[1] != null);
+  const rows = priced.slice().reverse().slice(0, 8).map(r =>
+    `<tr><td>${fmtDate(r[0])}</td><td class="num">${fmtPrice(r[1])}</td><td class="num">${fmtPrice(r[2])}</td></tr>`).join("");
   return `<div class="t-name">${esc(p.name)}</div>` +
     `<div class="t-sub">${esc(p.model)} · ${STATE[p.state]} · sist sett ${fmtDate(p.last_seen)}</div>` +
     chartSvg(p) + LEGEND +
-    `<table><thead><tr><th>Fra</th><th class="num">Pris</th><th class="num">Utsalgspris</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>` +
-    `<div class="hint">${p.timeline.length > 8 ? `Viser de 8 siste av ${p.timeline.length} endringer. ` : ""}Klikk for å se alle endringer.</div>`;
+    `<table><thead><tr><th>Fra</th><th class="num">Pris</th><th class="num">Utsalgspris</th></tr></thead><tbody>${rows}</tbody></table>` +
+    `<div class="hint">${priced.length > 8 ? `Viser de 8 siste av ${priced.length} endringer. ` : ""}Klikk for å se alle endringer.</div>`;
 }
 
 function place(ev) {
@@ -631,19 +681,18 @@ function goBack() {
 }
 
 function productHtml(p) {
-  const tl = p.timeline;
+  const tl = p.timeline.filter(r => r[1] != null);   // oppføringer uten pris (ikke på siden / uten gyldig pris) vises ikke
   const changes = tl.map((r, i) => {
-    const prev = tl.slice(0, i).reverse().find(o => o[1] != null);
+    const prev = tl[i - 1];
     let delta = "";
-    if (r[1] != null && prev && prev[1] !== r[1]) {
+    if (prev && prev[1] !== r[1]) {
       const d = r[1] - prev[1];
       delta = `<span class="delta ${d > 0 ? "up" : "down"}">${d > 0 ? "+" : "−"}${fmtShort(Math.abs(d))}</span>`;
     }
     const disc = discountOf(r[1], r[2]);
-    return `<tr class="s-${r[3]}"><td><span class="d-long">${fmtDate(r[0])}</span><span class="d-short">${fmtNumDate(r[0])}</span></td>` +
+    return `<tr><td><span class="d-long">${fmtDate(r[0])}</span><span class="d-short">${fmtNumDate(r[0])}</span></td>` +
       `<td class="num">${fmtShort(r[1])}${delta}</td>` +
-      `<td class="num">${fmtShort(r[2])}</td><td class="num disc">${disc == null ? `<span class="dash">–</span>` : disc + " %"}</td>` +
-      `<td><span class="st st-${r[3]}" title="${STATE[r[3]]}">${SHORT[r[3]]}</span></td></tr>`;
+      `<td class="num">${fmtShort(r[2])}</td><td class="num disc">${disc == null ? `<span class="dash">–</span>` : disc + " %"}</td></tr>`;
   }).reverse().join("");
   const stat = (k, v, cls = "") => `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div></div>`;
   const isLow = p.min != null && p.state === "a" && p.price <= p.min;
@@ -662,7 +711,7 @@ function productHtml(p) {
     `<section class="card"><div class="card-header"><div class="heading"><h2>Endringer</h2><span class="meta">${tl.length} totalt</span></div>` +
     `<a class="ha-button" href="${esc(p.cat.url)}" target="_blank" rel="noopener" title="Åpne kategorien hos Philips">${svgIcon(ICON.open)}<span class="label">Åpne hos Philips</span></a></div>` +
     `<div class="table-wrap"><table class="changes"><thead><tr><th>Fra</th><th class="num">Pris</th><th class="num">Utsalgspris</th>` +
-    `<th class="num disc">Rabatt</th><th>Status</th></tr></thead><tbody>${changes}</tbody></table></div></section>`;
+    `<th class="num disc">Rabatt</th></tr></thead><tbody>${changes}</tbody></table></div></section>`;
 }
 
 let current = null;
@@ -730,27 +779,46 @@ productView.addEventListener("pointerdown", crosshair);
   const getStatus = async () => (await fetch("status", { cache: "no-store" })).json();
   let st;
   try { st = await getStatus(); } catch { return; }
-  const btn = document.getElementById("refresh"), txt = document.getElementById("liveStatus");
+  const btn = document.getElementById("refresh"), info = document.getElementById("refreshInfo");
+  const lastText = s => s.last_ok ? `Sist hentet ${fmtDateTime(s.last_ok)}` : "Ikke hentet ennå";
   const show = s => {
     btn.disabled = s.running;
-    btn.title = s.running ? "Henter nye data …" :
-      (s.last_ok ? `Sist hentet ${fmtDateTime(s.last_ok)}` : "Ikke hentet ennå") + ". Klikk for å hente nå.";
-    txt.textContent = s.error && !s.running ? `Siste henting feilet: ${s.error}` : "";
-    txt.title = txt.textContent;
+    btn.classList.toggle("err", !!s.error && !s.running);
+    btn.title = s.running ? "Henter nye data …" : lastText(s);
   };
+  // Første trykk viser når det sist ble hentet; trykk igjen (innen 6 s) for å hente nå
+  let armed = false, armTimer;
+  const disarm = () => { armed = false; clearTimeout(armTimer); info.hidden = true; };
+  const bubble = html => { info.innerHTML = html; info.hidden = false; };
   btn.hidden = false; show(st);
   btn.addEventListener("click", async () => {
+    if (!armed) {
+      try { st = await getStatus(); show(st); } catch { /* vis forrige status */ }
+      if (st.running) return bubble("Henter nye data …");
+      bubble(`<div>${lastText(st)}</div>` +
+        (st.error ? `<div class="err">Siste henting feilet: ${esc(st.error)}</div>` : "") +
+        `<div class="k">Trykk igjen for å oppdatere</div>`);
+      armed = true; armTimer = setTimeout(disarm, 6000);
+      return;
+    }
+    disarm();
     const started = Math.floor(Date.now() / 1000) - 1;
     show({ ...st, running: true });
+    bubble("Henter nye data …");
     await fetch("sync", { method: "POST" });
     const poll = setInterval(async () => {
       const s = await getStatus();
       if (!s.running && s.last_run >= started) {
         clearInterval(poll);
-        if (s.error) show(s); else location.reload();
+        st = s;
+        if (!s.error) return location.reload();
+        show(s);
+        bubble(`<div class="err" style="margin:0">Henting feilet: ${esc(s.error)}</div>`);
+        setTimeout(() => { info.hidden = true; }, 8000);
       }
     }, 1500);
   });
+  document.addEventListener("click", e => { if (armed && !e.target.closest(".refresh-wrap")) disarm(); });
 })();
 </script>
 </body>

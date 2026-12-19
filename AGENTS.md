@@ -78,11 +78,12 @@ serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkt
 ## Rapporten
 
 Én HTML-fil uten eksterne avhengigheter. Sorterbare tabeller per kategori; bryteren «Tilgjengelige»
-(bare produkter som ligger ute nå) er på som standard. Søk, bryter og «Oppdater nå» står på én linje;
-tidspunktet for siste henting står i knappens tooltip. Modellnummeret lenker til Google-søk
+(bare produkter som ligger ute nå) er på som standard. Søk, bryter, kategoripiller og «Oppdater nå» står på
+én linje; pillene kan sveipes/dras sidelengs. Første trykk på «Oppdater nå» viser siste henting i en boble,
+trykk nummer to (innen 6 s) starter sync. Modellnummeret lenker til Google-søk
 (`"<modell>"`). Når du holder musen over en rad (bare med mus), vises en graf (pris, stiplet veil. pris,
 tilgjengelighetsbånd) og de 8 siste endringene. Et klikk åpner produktvisningen (`#p/<kategori-uuid>|<modell>`)
-med nøkkeltall, graf med krysshår og alle endringer, og en tilbakeknapp (også Esc og nettleserens tilbake).
+med nøkkeltall, graf med krysshår (grå prikket linje over hull i prisen) og alle endringer med pris, og en tilbakeknapp (også Esc og nettleserens tilbake).
 Under 600px vises en kompakt liste (rabatt, navn på én linje, pris og veil. pris) i stedet for tabellen,
 og søk/filter/sortering ligger bak søkeknappen. «Oppdater nå» vises bare når siden serveres over http (av appen). Designet etterligner HA (ha-card, data-tabell, ha-switch, MDI-ikoner) og
 bruker HAs CSS-variabler. `syncTheme()` kopierer temaet fra foreldrevinduet når siden kjører i Ingress-iframen.
