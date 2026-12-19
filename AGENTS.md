@@ -77,11 +77,14 @@ serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkt
 
 ## Rapporten
 
-Én HTML-fil uten eksterne avhengigheter. Sorterbare tabeller per kategori; filteret «Vis bare
-produkter som ligger ute nå» er på som standard. Modellnummeret lenker til Google-søk
-(`"<modell>"`). Når du holder musen over en rad, vises en graf (pris, stiplet veil. pris, tilgjengelighetsbånd)
-og de 8 siste endringene; et klikk fester visningen og gir krysshår. «Oppdater nå» vises bare når siden
-serveres over http (av appen). Designet etterligner HA (ha-card, data-tabell, ha-switch, MDI-ikoner) og
+Én HTML-fil uten eksterne avhengigheter. Sorterbare tabeller per kategori; bryteren «Tilgjengelige»
+(bare produkter som ligger ute nå) er på som standard. Søk, bryter og «Oppdater nå» står på én linje;
+tidspunktet for siste henting står i knappens tooltip. Modellnummeret lenker til Google-søk
+(`"<modell>"`). Når du holder musen over en rad (bare med mus), vises en graf (pris, stiplet veil. pris,
+tilgjengelighetsbånd) og de 8 siste endringene. Et klikk åpner produktvisningen (`#p/<kategori-uuid>|<modell>`)
+med nøkkeltall, graf med krysshår og alle endringer, og en tilbakeknapp (også Esc og nettleserens tilbake).
+Under 600px vises en kompakt liste (rabatt, navn på én linje, pris og veil. pris) i stedet for tabellen,
+og søk/filter/sortering ligger bak søkeknappen. «Oppdater nå» vises bare når siden serveres over http (av appen). Designet etterligner HA (ha-card, data-tabell, ha-switch, MDI-ikoner) og
 bruker HAs CSS-variabler. `syncTheme()` kopierer temaet fra foreldrevinduet når siden kjører i Ingress-iframen.
 Utenfor HA brukes HAs standardfarger med lys og mørk modus etter systemet. Pass på at config.yaml lagres uten BOM
 (PowerShell 5.1 `Set-Content -Encoding utf8` legger til BOM).

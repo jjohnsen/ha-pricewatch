@@ -16,8 +16,11 @@ kategori under **Prisoversikt** i sidemenyen.
 
 ## Bruk
 
-- Holdt musen over en rad viser pris, foreslått utsalgspris og tilgjengelighet over tid. Klikk for å feste.
-- **Oppdater nå** henter nye snapshots med en gang.
+- Hold musen over en rad for å se pris, foreslått utsalgspris og tilgjengelighet over tid.
+- Klikk eller trykk på et produkt for å åpne produktsiden med graf og alle endringer. Pilen øverst går tilbake.
+- **Tilgjengelige** viser bare produkter som ligger ute nå.
+- På mobil vises en kompakt liste; trykk på søkeknappen for å vise søk, filter og sortering.
+- **Oppdater nå** henter nye snapshots med en gang. Hold musen over knappen for å se når det sist ble hentet.
 - En pris teller bare når både pris og foreslått utsalgspris står på siden.
 - «Ikke på siden» kan også bety at produktet ligger på side 2 i kategorien: hver watch følger bare én side.
 
