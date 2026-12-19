@@ -81,7 +81,10 @@ serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkt
 produkter som ligger ute nå» er på som standard. Modellnummeret lenker til Google-søk
 (`"<modell>"`). Når du holder musen over en rad, vises en graf (pris, stiplet veil. pris, tilgjengelighetsbånd)
 og de 8 siste endringene; et klikk fester visningen og gir krysshår. «Oppdater nå» vises bare når siden
-serveres over http (av appen). Farger følger dataviz-skillets standardpalett, med lys og mørk modus.
+serveres over http (av appen). Designet etterligner HA (ha-card, data-tabell, ha-switch, MDI-ikoner) og
+bruker HAs CSS-variabler. `syncTheme()` kopierer temaet fra foreldrevinduet når siden kjører i Ingress-iframen.
+Utenfor HA brukes HAs standardfarger med lys og mørk modus etter systemet. Pass på at config.yaml lagres uten BOM
+(PowerShell 5.1 `Set-Content -Encoding utf8` legger til BOM).
 
 Etter endringer i malen: kjør `report` og ta et skjermbilde med headless Edge
 (`msedge --headless=new --screenshot=... --window-size=1300,1500 file:///...`) og se på det.

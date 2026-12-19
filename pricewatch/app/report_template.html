@@ -5,134 +5,235 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prisoversikt</title>
 <style>
-  .viz-root {
+  /* HA-temavariabler. Standardverdier her; i Home Assistant kopieres temaet fra foreldrevinduet (se syncTheme). */
+  :root {
     color-scheme: light;
-    --surface-0: #f7f7f5;
-    --surface-1: #ffffff;
-    --border: #e4e4e0;
-    --grid: #ececea;
-    --text-primary: #191919;
-    --text-secondary: #666666;
-    --series-1: #257de0;
-    --avail: #9dc8f7;
-    --nopris: #c9c9c4;
-    --row-hover: #f1f6fd;
-    --good: #0b7a24;
-    --muted-bg: #efefed;
+    --primary-color: #03a9f4;
+    --primary-background-color: #fafafa;
+    --secondary-background-color: #e5e5e5;
+    --card-background-color: #ffffff;
+    --primary-text-color: #212121;
+    --secondary-text-color: #727272;
+    --divider-color: rgba(0, 0, 0, .12);
+    --success-color: #43a047;
+    --rgb-primary-text-color: 33, 33, 33;
+    --app-header-background-color: var(--primary-background-color);
+    --app-header-text-color: var(--primary-text-color);
+    --app-header-border-bottom: 1px solid var(--divider-color);
   }
   @media (prefers-color-scheme: dark) {
-    :root:where(:not([data-theme="light"])) .viz-root {
+    :root {
       color-scheme: dark;
-      --surface-0: #121212;
-      --surface-1: #191919;
-      --border: #2e2e2e;
-      --grid: #2a2a2a;
-      --text-primary: #efefef;
-      --text-secondary: #9c9c9c;
-      --series-1: #338ced;
-      --avail: #1757ac;
-      --nopris: #4a4a4a;
-      --row-hover: #1f2733;
-      --good: #4cc463;
-      --muted-bg: #262626;
+      --primary-background-color: #111111;
+      --secondary-background-color: #282828;
+      --card-background-color: #1c1c1c;
+      --primary-text-color: #e1e1e1;
+      --secondary-text-color: #9b9b9b;
+      --divider-color: rgba(225, 225, 225, .12);
+      --rgb-primary-text-color: 225, 225, 225;
     }
+  }
+  .viz-root {
+    --surface-0: var(--primary-background-color);
+    --surface-1: var(--card-background-color);
+    --border: var(--ha-card-border-color, var(--divider-color));
+    --grid: var(--divider-color);
+    --text-primary: var(--primary-text-color);
+    --text-secondary: var(--secondary-text-color);
+    --series-1: var(--primary-color);
+    --avail: color-mix(in srgb, var(--primary-color) 40%, var(--card-background-color));
+    --nopris: color-mix(in srgb, var(--secondary-text-color) 35%, var(--card-background-color));
+    --row-hover: rgba(var(--rgb-primary-text-color), .04);
+    --good: var(--success-color);
+    --chip-bg: color-mix(in srgb, var(--secondary-text-color) 15%, transparent);
+    --radius: var(--ha-card-border-radius, 12px);
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--surface-0); color: var(--text-primary);
-    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, "Noto Sans", system-ui, sans-serif));
+    font-size: 14px; line-height: 20px; -webkit-font-smoothing: antialiased;
   }
-  main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 64px; }
-  header h1 { font-size: 24px; margin: 0 0 4px; }
-  header p { margin: 0; color: var(--text-secondary); }
-  #live { margin: 10px 0 0; color: var(--text-secondary); font-size: 13px; }
-  #refresh {
-    font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border);
-    background: var(--surface-1); color: var(--text-primary); cursor: pointer;
+  svg.mdi { width: 18px; height: 18px; fill: currentColor; flex: none; }
+
+  /* Verktøylinje som i HA-panelene (skjules smalt, der HA viser sin egen) */
+  .toolbar {
+    height: var(--header-height, 56px); display: flex; align-items: center; padding: 0 16px 0 24px;
+    background: var(--app-header-background-color); color: var(--app-header-text-color);
+    border-bottom: var(--app-header-border-bottom); position: sticky; top: 0; z-index: 5;
   }
-  #refresh:disabled { opacity: .6; cursor: default; }
-  .controls { display: flex; gap: 16px; align-items: center; margin: 20px 0 8px; flex-wrap: wrap; }
-  .controls input[type=search] {
-    padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; min-width: 260px;
-    background: var(--surface-1); color: var(--text-primary); font: inherit;
+  .toolbar .title { font-size: 20px; font-weight: 400; flex: 1; }
+  @media (max-width: 870px) { .toolbar { display: none; } }
+
+  main { max-width: 1280px; margin: 0 auto; padding: 16px 16px 48px; }
+  .intro { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; color: var(--text-secondary); margin: 4px 4px 16px; }
+  .intro #sub { flex: 1; min-width: 240px; }
+
+  /* Knapper (ha-button, tekstvariant) */
+  .ha-button {
+    display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: none; border-radius: 18px;
+    background: transparent; color: var(--primary-color); font: inherit; font-weight: 500; cursor: pointer;
   }
-  .controls label { color: var(--text-secondary); display: flex; gap: 6px; align-items: center; }
-  nav.toc { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; }
-  nav.toc a {
-    padding: 4px 10px; border-radius: 999px; background: var(--muted-bg); color: var(--text-primary);
-    text-decoration: none; font-size: 13px;
+  .ha-button:hover { background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
+  .ha-button:disabled { color: var(--disabled-text-color, var(--text-secondary)); cursor: default; background: none; }
+  .ha-button:disabled svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+
+  /* Filterlinje */
+  .filters { display: flex; gap: 12px 24px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
+  .search {
+    display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; min-width: 280px; flex: 0 1 380px;
+    border: 1px solid var(--outline-color, var(--divider-color)); border-radius: 20px; background: var(--surface-1);
+    color: var(--text-secondary);
   }
-  section { margin-top: 36px; }
-  section h2 { font-size: 18px; margin: 0; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
-  section h2 .count { font-size: 13px; font-weight: 400; color: var(--text-secondary); }
-  section h2 a { font-size: 13px; font-weight: 400; color: var(--series-1); }
-  .meta { color: var(--text-secondary); font-size: 12px; margin: 2px 0 10px; }
-  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; overflow-x: auto; }
+  .search:focus-within { border-color: var(--primary-color); }
+  .search input { border: none; outline: none; background: none; color: var(--text-primary); font: inherit; flex: 1; min-width: 0; }
+
+  /* Bryter (ha-switch) */
+  .switch { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; user-select: none; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .switch .track {
+    position: relative; width: 36px; height: 14px; border-radius: 7px; transition: background .15s;
+    background: color-mix(in srgb, var(--secondary-text-color) 45%, transparent);
+  }
+  .switch .thumb {
+    position: absolute; top: -3px; left: -2px; width: 20px; height: 20px; border-radius: 50%; transition: transform .15s, background .15s;
+    background: var(--switch-unchecked-button-color, #fafafa); box-shadow: 0 1px 3px rgba(0,0,0,.35);
+  }
+  .switch input:checked + .track { background: color-mix(in srgb, var(--primary-color) 50%, transparent); }
+  .switch input:checked + .track .thumb { transform: translateX(18px); background: var(--primary-color); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--primary-color); outline-offset: 4px; }
+
+  /* Kategori-chips */
+  nav.chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
+  nav.chips a {
+    display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 8px;
+    border: 1px solid var(--outline-color, var(--divider-color)); color: var(--text-primary);
+    text-decoration: none; font-weight: 500; font-size: 13px;
+  }
+  nav.chips a:hover { background: var(--row-hover); }
+
+  /* ha-card */
+  section.card {
+    background: var(--ha-card-background, var(--surface-1)); border-radius: var(--radius);
+    border: var(--ha-card-border-width, 1px) solid var(--border); box-shadow: var(--ha-card-box-shadow, none);
+    margin: 0 0 16px; overflow: hidden; scroll-margin-top: 72px;
+  }
+  .card-header { display: flex; align-items: flex-start; gap: 8px 16px; padding: 16px 16px 8px; flex-wrap: wrap; }
+  .card-header .heading { flex: 1; min-width: 220px; }
+  .card-header h2 { font-size: var(--ha-card-header-font-size, 24px); line-height: 32px; font-weight: 400; margin: 0; }
+  .card-header .meta { color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
+  .card-header .ha-button { text-decoration: none; }
+  .table-wrap { overflow-x: auto; }
+
+  /* ha-data-table */
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
-  td.name { white-space: normal; min-width: 260px; }
+  th, td { padding: 0 16px; height: 52px; text-align: left; border-top: 1px solid var(--grid); white-space: nowrap; }
+  th { height: 56px; font-weight: 500; color: var(--text-primary); background: var(--surface-1); user-select: none; }
+  td.name { white-space: normal; min-width: 260px; padding-top: 8px; padding-bottom: 8px; }
   th.num, td.num { text-align: right; }
-  tbody tr:last-child td { border-bottom: none; }
-  th {
-    font-size: 12px; font-weight: 600; color: var(--text-secondary); background: var(--surface-1);
-    position: sticky; top: 0; user-select: none;
-  }
-  th button {
-    all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center;
-  }
-  th button:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; border-radius: 3px; }
-  th .arrow { opacity: .35; font-size: 10px; }
+  th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+  th.num button { flex-direction: row-reverse; }
+  th button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; border-radius: 4px; }
+  th .arrow { width: 18px; height: 18px; fill: currentColor; opacity: 0; color: var(--text-secondary); transition: opacity .1s; }
+  th:hover .arrow { opacity: .5; }
   th[aria-sort] .arrow { opacity: 1; color: var(--text-primary); }
-  tbody tr { cursor: default; }
   tbody tr:hover, tbody tr.pinned { background: var(--row-hover); }
-  a.model { color: var(--series-1); text-decoration: none; }
+  a.model { color: var(--primary-color); text-decoration: none; }
   a.model:hover { text-decoration: underline; }
-  .model { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; }
   .badge {
-    display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px;
-    background: var(--muted-bg); color: var(--text-secondary); vertical-align: 1px;
+    display: inline-flex; align-items: center; height: 20px; margin-left: 8px; padding: 0 8px; border-radius: 10px;
+    font-size: 12px; font-weight: 500; background: var(--chip-bg); color: var(--text-secondary); vertical-align: 1px;
   }
   tr.gone td:not(.name) { color: var(--text-secondary); }
-  .low { color: var(--good); font-weight: 600; }
+  .low { color: var(--good); font-weight: 500; }
   .dash { color: var(--text-secondary); }
-  .empty { padding: 16px; color: var(--text-secondary); }
+  .empty { padding: 24px 16px; color: var(--text-secondary); border-top: 1px solid var(--grid); }
 
+  /* Tooltip som HA-dialogflate */
   #tip {
     position: fixed; z-index: 10; width: 480px; max-width: calc(100vw - 16px);
-    background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px;
-    box-shadow: 0 8px 28px rgba(0,0,0,.18); padding: 12px 14px; pointer-events: none;
-    display: none;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 4px 18px rgba(0,0,0,.22); padding: 16px; pointer-events: none; display: none;
   }
   #tip.pinned { pointer-events: auto; }
-  #tip .t-name { font-weight: 600; }
-  #tip .t-sub { color: var(--text-secondary); font-size: 12px; margin-bottom: 6px; }
+  #tip .t-name { font-weight: 500; font-size: 16px; line-height: 22px; }
+  #tip .t-sub { color: var(--text-secondary); font-size: 12px; margin: 2px 0 8px; }
   #tip svg { display: block; width: 100%; height: auto; }
-  #tip svg text { fill: var(--text-secondary); font-size: 11px; }
-  #tip .legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--text-secondary); margin: 4px 0 6px; flex-wrap: wrap; }
+  #tip svg text { fill: var(--text-secondary); font-size: 11px; font-family: inherit; }
+  #tip .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); margin: 4px 0 6px; flex-wrap: wrap; }
   #tip .legend i { display: inline-block; width: 14px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
   #tip table { font-size: 12px; }
-  #tip th, #tip td { padding: 3px 6px; position: static; }
-  #tip .hint { font-size: 11px; color: var(--text-secondary); margin-top: 6px; }
+  #tip th, #tip td { padding: 0 6px; height: 26px; font-weight: 400; }
+  #tip th { color: var(--text-secondary); font-weight: 500; }
+  #tip .hint { font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
 </style>
 </head>
 <body class="viz-root">
+<div class="toolbar"><div class="title">Prisoversikt</div></div>
 <main>
-  <header>
-    <h1>Prisoversikt</h1>
-    <p id="sub"></p>
-    <p id="live" hidden><button id="refresh" type="button">Oppdater nå</button> <span id="liveStatus"></span></p>
-  </header>
-  <div class="controls">
-    <input type="search" id="q" placeholder="Søk etter produkt eller modell" aria-label="Søk">
-    <label><input type="checkbox" id="onlyAvail" checked> Vis bare produkter som ligger ute nå</label>
+  <div class="intro">
+    <span id="sub"></span>
+    <span id="liveStatus"></span>
+    <button id="refresh" class="ha-button" type="button" hidden>
+      <svg class="mdi" viewBox="0 0 24 24"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"/></svg>
+      Oppdater nå
+    </button>
   </div>
-  <nav class="toc" id="toc"></nav>
+  <div class="filters">
+    <label class="search">
+      <svg class="mdi" viewBox="0 0 24 24"><path d="M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z"/></svg>
+      <input type="search" id="q" placeholder="Søk etter produkt eller modell" aria-label="Søk">
+    </label>
+    <label class="switch"><input type="checkbox" id="onlyAvail" role="switch" checked><span class="track"><span class="thumb"></span></span>Vis bare produkter som ligger ute nå</label>
+  </div>
+  <nav class="chips" id="toc"></nav>
   <div id="cats"></div>
 </main>
 <div id="tip" role="tooltip"></div>
 
 <script>
 const DATA = /*__DATA__*/null;
+
+// ------------------------------------------------------------ tema fra Home Assistant
+// Ingress-siden har samme opprinnelse som HA, så vi kan lese temaet fra foreldrevinduet.
+const THEME_VARS = [
+  "--primary-color", "--accent-color", "--primary-background-color", "--secondary-background-color",
+  "--card-background-color", "--primary-text-color", "--secondary-text-color", "--disabled-text-color",
+  "--divider-color", "--outline-color", "--success-color", "--rgb-primary-text-color",
+  "--app-header-background-color", "--app-header-text-color", "--app-header-border-bottom", "--header-height",
+  "--ha-card-background", "--ha-card-border-radius", "--ha-card-border-color", "--ha-card-border-width",
+  "--ha-card-box-shadow", "--ha-card-header-font-size", "--switch-unchecked-button-color",
+  "--ha-font-family-body", "--paper-font-body1_-_font-family",
+];
+function syncTheme() {
+  let src;
+  try { src = window.parent !== window && window.parent.document.documentElement; } catch { return; }
+  if (!src) return;
+  const cs = getComputedStyle(src), root = document.documentElement.style;
+  for (const name of THEME_VARS) {
+    const v = cs.getPropertyValue(name).trim();
+    if (v) root.setProperty(name, v); else root.removeProperty(name);
+  }
+  const scheme = cs.getPropertyValue("color-scheme").trim();
+  if (scheme) root.setProperty("color-scheme", scheme);
+}
+syncTheme();
+try {
+  if (window.parent !== window) {
+    const mo = new window.parent.MutationObserver(syncTheme);
+    mo.observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ["style", "class"] });
+    window.parent.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => setTimeout(syncTheme, 50));
+  }
+} catch { /* ikke i HA eller annen opprinnelse: standardtema */ }
+
+const ICON = {
+  up: "M13,20H11V8L5.5,13.5L4.08,12.08L12,4.16L19.92,12.08L18.5,13.5L13,8V20Z",
+  down: "M11,4H13V16L18.5,10.5L19.92,11.92L12,19.84L4.08,11.92L5.5,10.5L11,16V4Z",
+  open: "M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z",
+};
+const svgIcon = (d, cls = "mdi") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 
 const nok = new Intl.NumberFormat("nb-NO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtPrice = v => v == null ? "–" : nok.format(v) + " kr";
@@ -160,7 +261,7 @@ for (const c of DATA.categories) for (const p of c.products) {
 
 document.getElementById("sub").textContent =
   `${DATA.categories.length} kategorier · ${Object.keys(byId).length} produkter · oppdatert ${fmtDateTime(DATA.generated)}. ` +
-  `Hold musen over en rad for å se historikken, eller klikk for å feste den.`;
+  `Hold musen over en rad for historikk, klikk for å feste.`;
 
 document.getElementById("toc").innerHTML = DATA.categories
   .map(c => `<a href="#c-${c.uuid}">${esc(c.label)}</a>`).join("");
@@ -203,20 +304,20 @@ function renderCategory(c) {
   const head = COLS.map(col => {
     const sorted = s.key === col.key;
     const aria = sorted ? ` aria-sort="${s.dir === "asc" ? "ascending" : "descending"}"` : "";
-    const arrow = sorted ? (s.dir === "asc" ? "▲" : "▼") : "↕";
+    const arrow = svgIcon(sorted && s.dir === "desc" ? ICON.down : ICON.up, "arrow");
     return `<th class="${col.type === "num" ? "num" : ""}"${aria}${col.title ? ` title="${esc(col.title)}"` : ""}>` +
-           `<button data-cat="${c.uuid}" data-key="${col.key}">${col.label}<span class="arrow">${arrow}</span></button></th>`;
+           `<button data-cat="${c.uuid}" data-key="${col.key}">${col.label}${arrow}</button></th>`;
   }).join("");
   const body = rows.map(p =>
     `<tr data-id="${esc(c.uuid + "|" + p.model)}" class="${p.state !== "a" ? "gone" : ""}" tabindex="0">` +
     COLS.map(col => `<td class="${col.key === "name" ? "name" : col.type === "num" ? "num" : ""}">${cellHtml(p, col)}</td>`).join("") +
     `</tr>`).join("");
   const el = document.getElementById("c-" + c.uuid);
-  el.querySelector(".card").innerHTML = rows.length
+  el.querySelector(".table-wrap").innerHTML = rows.length
     ? `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`
     : `<div class="empty">Ingen produkter matcher.</div>`;
   el.querySelector(".count").textContent =
-    `${c.products.filter(p => p.state === "a").length} ute nå · ${c.products.length} observert totalt`;
+    `${c.products.filter(p => p.state === "a").length} ute nå · ${c.products.length} observert totalt · data fra ${fmtDate(c.start)} til ${fmtDate(c.end)}`;
 }
 
 const cats = document.getElementById("cats");
@@ -224,10 +325,11 @@ for (const c of DATA.categories) {
   sortState[c.uuid] = { key: "price", dir: "asc" };
   const sec = document.createElement("section");
   sec.id = "c-" + c.uuid;
+  sec.className = "card";
   sec.innerHTML =
-    `<h2>Kategori: ${esc(c.label)} <span class="count"></span>` +
-    `<a href="${esc(c.url)}" target="_blank" rel="noopener">Åpne kategorien hos Philips ↗</a></h2>` +
-    `<div class="meta">Data fra ${fmtDate(c.start)} til ${fmtDate(c.end)}</div><div class="card"></div>`;
+    `<div class="card-header"><div class="heading"><h2>${esc(c.label)}</h2><div class="meta count"></div></div>` +
+    `<a class="ha-button" href="${esc(c.url)}" target="_blank" rel="noopener">${svgIcon(ICON.open)}Åpne hos Philips</a></div>` +
+    `<div class="table-wrap"></div>`;
   cats.appendChild(sec);
 }
 const renderAll = () => DATA.categories.forEach(renderCategory);
@@ -388,14 +490,14 @@ document.addEventListener("click", e => { if (pinned && !tip.contains(e.target) 
   const getStatus = async () => (await fetch("status", { cache: "no-store" })).json();
   let st;
   try { st = await getStatus(); } catch { return; }
-  const live = document.getElementById("live"), btn = document.getElementById("refresh"), txt = document.getElementById("liveStatus");
+  const btn = document.getElementById("refresh"), txt = document.getElementById("liveStatus");
   const show = s => {
     btn.disabled = s.running;
     txt.textContent = s.running ? "Henter nye data …" :
       s.error ? `Siste henting feilet: ${s.error}` :
       s.last_ok ? `Sist hentet ${fmtDateTime(s.last_ok)}` : "";
   };
-  live.hidden = false; show(st);
+  btn.hidden = false; show(st);
   btn.addEventListener("click", async () => {
     const started = Math.floor(Date.now() / 1000) - 1;
     btn.disabled = true; txt.textContent = "Henter nye data …";
