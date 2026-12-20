@@ -5,7 +5,7 @@ endringer i katalogen, instruksjonene eller modellen. Krever OPENAI_API_KEY (.en
 
     python tests/eval_apple_tv.py [--runs 2]
 
-Fasit: W4 = 4. generasjon, WE = 3. gen Wi-Fi + Ethernet, W3 = 3. gen Wi-Fi, U = Uønsket 1./2. gen, E = Eldre modeller,
+Fasit: W4 = 4. generasjon, WE = 3. gen Wi-Fi + Ethernet, W3 = 3. gen Wi-Fi, U = Uønsket: 1./2. generasjon og eldre,
 I = irrelevant, ? = ukjent (tittelen sier for lite).
 """
 
@@ -37,7 +37,7 @@ ADS = [
  ("482940663", "Apple TV 4K 128 GB Wi‑Fi + Ethernet strømmeenhet", 2500, "WE"),
  ("482941086", "Apple TV 4k med hdmi kabel (Gratis frakt)", 2000, "?"),
  ("482944903", "Pedestals Apple TV 4K Mount", 250, "I"),
- ("482948037", "Apple TV mod A1427 (3. generasjon) med fjernkontroll og HDMI kabel", 500, "E"),
+ ("482948037", "Apple TV mod A1427 (3. generasjon) med fjernkontroll og HDMI kabel", 500, "U"),
  ("482949915", "Apple Tv 4K 32 GB", 1800, "U"),
  ("482872266", "Apple TV 4K 32 Gb 4. gn (Md:A1842)", 2100, "U"),
  ("482892155", "Apple TV 4K – A1842 64 GB", 1800, "U"),
@@ -54,7 +54,7 @@ ADS = [
  ("d12d", "Apple TV 4K 64 GB med fjernkontroll", 1290, "U"),
  ("482637816", "Veggholder til Apple TV HD og 4K (1. og 2. gen) (A)", 199, "I"),
  ("482660345", "Apple TV 4K 3. gen 128 GB Wi‑Fi + Ethernet", 1600, "WE"),
- ("482665887", "Apple TV HD 4 generasjon 32gb selges billig!!!", 1999, "E"),
+ ("482665887", "Apple TV HD 4 generasjon 32gb selges billig!!!", 1999, "U"),
  ("482675016", "Apple Tv 4K 32 GB", 1900, "U"),
  ("482685896", "Apple TV 4K 3 gen 64GB wifi selges", 2300, "W3"),
  ("482633261", "Veggholder til Apple TV 4K (3. gen og nyere)", 199, "I"),
@@ -73,7 +73,7 @@ ADS = [
  ("482366455", "Apple TV 4K med Siri Remote", 2200, "?"),
  ("482369446", "Apple TV 4K gen1 64GB", 1500, "U"),
  ("482372280", "APPLE TV 4K 3 GENERASJON A2843 128 GB (WiFi+Ethernet)", 3099, "WE"),
- ("482369834", "Apple TV 3.gen modell A1427", 250, "E"),
+ ("482369834", "Apple TV 3.gen modell A1427", 250, "U"),
  ("482379052", "Apple TV 4K (3rd gen) Wi-Fi + Ethernet [128 GB]", 2500, "WE"),
  ("482270854", "Apple TV 4K 32GB A1842 - Komplett i eske!", 1850, "U"),
  ("482325091", "Apple TV 4K 64GB med Ethernet", 2699, "U"),
@@ -88,7 +88,7 @@ ADS = [
  ("482042753", "APPLE TV 4K 64GB A1842 PENT BRUKT", 2249, "U"),
 ]
 
-CODES = ["W4", "WE", "W3", "U", "E"]  # i samme rekkefølge som modellene i katalogen
+CODES = ["W4", "WE", "W3", "U"]  # i samme rekkefølge som modellene i katalogen
 
 
 def run_once(entry: dict) -> dict:

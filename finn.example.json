@@ -6,8 +6,7 @@
       "Apple TV 4K (4. generasjon)": "A3593, 2026, A19, Wi-Fi 7. Velg bare når tittelen eller bildet sier 4. generasjon, A3593, 2026, A19 eller Wi-Fi 7.",
       "Apple TV 4K (3. generasjon) Wi-Fi + Ethernet": "A2843, 2022, 128 GB, A15, Siri Remote med USB-C. Velg når tittelen sier 128 GB eller «Wi-Fi + Ethernet» (også uten generasjon). Ethernet alene er ikke nok: 1. og 2. gen har også Ethernet-port.",
       "Apple TV 4K (3. generasjon) Wi-Fi": "A2737, 2022, 64 GB, uten Ethernet-port, Siri Remote med USB-C. Velg når tittelen sier 3. generasjon og 64 GB eller A2737, og også for 3. generasjon når verken 128 GB eller Ethernet står.",
-      "Uønsket: Apple TV 4K 1./2. generasjon": "2. gen 32/64 GB (A2169, 2021), 1. gen 32/64 GB (A1842, 2017). Velg når tittelen sier 1. eller 2. generasjon, 2017, 2021, A1842 eller A2169, eller 32 GB. Velg også for 64 GB når generasjonen ikke står (også med Ethernet).",
-      "Eldre modeller": "Apple TV uten 4K: Apple TV HD (A1625, 2015) og eldre (A1218, A1378, A1427, A1469). De eldste (A1378, A1427, A1469) har en smal Apple Remote i aluminium med bare MENU og play/pause. Viser bildet en slik fjernkontroll, er det en eldre modell, selv om tittelen sier 4K."
+      "Uønsket: 1./2. generasjon og eldre": "Apple TV 4K 2. gen 32/64 GB (A2169, 2021), 1. gen 32/64 GB (A1842, 2017), og Apple TV uten 4K: Apple TV HD (A1625, 2015) og eldre (A1218, A1378, A1427, A1469). Velg når tittelen sier 1. eller 2. generasjon, 2017, 2021, et av disse modellnumrene, Apple TV HD, eller 32 GB. Velg også for 64 GB når generasjonen ikke står (også med Ethernet). De eldste har en smal Apple Remote i aluminium med bare MENU og play/pause; viser bildet en slik, er det denne, selv om tittelen sier 4K."
     }
   }
 }
