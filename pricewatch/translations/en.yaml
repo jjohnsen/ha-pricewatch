@@ -17,3 +17,9 @@ configuration:
   interval_minutes:
     name: Update interval (minutes)
     description: How often new snapshots are fetched.
+  openai_api_key:
+    name: OpenAI API key
+    description: Used to classify FINN ads using the catalog in finn.json. Without a key nothing is classified.
+  openai_model:
+    name: OpenAI model
+    description: Empty means the default model (gpt-6-luna).

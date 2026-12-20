@@ -161,16 +161,15 @@ class StoreTest(DbTestCase):
         con = self.db()
         text = fixture("finn_alert_dealer.txt")
         self.store(con, self.msg(text, "<a@finn.no>"))
-        con.execute("update observations set model = 'Apple TV 4K 1. gen', name = 'Apple TV 4K 1. gen',"
-                    " extra = json_set(extra, '$.cat', 'abc') where item_id = '482042753'")
+        con.execute("update observations set model = 'Apple TV 4K 1. gen', name = 'Apple TV 4K 1. gen'"
+                    " where item_id = '482042753'")
         con.commit()
         self.assertTrue(self.store(con, self.msg(text.replace("2 249 kr", "1 999 kr"), "<b@finn.no>")))
-        rows = con.execute("select ts, model, price, extra from observations where item_id = '482042753'"
+        rows = con.execute("select ts, model, price, name from observations where item_id = '482042753'"
                            " order by ts").fetchall()
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[1][0], rows[0][0] + 1)  # samme sekund: ett sekund lagt på
-        self.assertEqual((rows[1][1], rows[1][2]), ("Apple TV 4K 1. gen", 1999))
-        self.assertEqual(json.loads(rows[1][3])["cat"], "abc")
+        self.assertEqual(rows[1][1:], ("Apple TV 4K 1. gen", 1999, "Apple TV 4K 1. gen"))
 
     def test_finn_watch_not_touched_by_changedetection_rules(self):
         con = self.db()

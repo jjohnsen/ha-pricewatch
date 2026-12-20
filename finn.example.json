@@ -1,0 +1,14 @@
+{
+  "89786112": {
+    "description": "Apple TV-bokser. Ikke HomePod, receivere, TV-er eller fjernkontroller alene.",
+    "min_price": 50,
+    "models": {
+      "Apple TV 4K 4. gen": "2026. Selgerne skriver «4. gen» eller «nyeste generasjon».",
+      "Apple TV 4K 3. gen 128 GB": "A2843, Wi-Fi + Ethernet, 2022",
+      "Apple TV 4K 3. gen 64 GB": "A2737, bare Wi-Fi, 2022",
+      "Apple TV 4K 2. gen": "A2169, 2021, 32/64 GB",
+      "Apple TV 4K 1. gen": "A1842, 2017, 32/64 GB",
+      "Apple TV HD": "A1625, 2015, uten 4K"
+    }
+  }
+}

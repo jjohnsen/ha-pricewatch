@@ -22,9 +22,12 @@ pricewatch/                     HA-appen (Docker build context)
   app/prisjakt.py               Prisjakt-priser lagt inn for hånd
   app/report.py                 build_report_data, write_report
   app/finn.py                   FINN-søkevarsler: parser og lagring
+  app/classify.py               klassifisering av FINN-annonser mot katalogen (finn.json)
+  app/openai_client.py          OpenAI Responses API med strict JSON-skjema (urllib)
   app/report_template.html      rapporten; data injiseres i /*__DATA__*/null
   app/server.py                 app-server: sync-løkke + HTTP for Ingress
 tests/                          unittest: python -m unittest discover -s tests
+finn.example.json               eksempel på katalog for FINN-klassifisering (lokalt: data/finn.json)
 .env / .env.example             nøkler for lokal CLI (.env er gitignored)
 .mcp.json                       ha-mcp-URL (hemmelig, gitignored)
 .claude/skills/prisjakt/         skill: slå opp og lagre laveste Prisjakt-pris
@@ -41,6 +44,9 @@ python pricewatch/app/pricewatch.py sync --tag Philips       # inkrementell, bar
 python pricewatch/app/pricewatch.py report --tag Philips     # -> report.html
 python pricewatch/app/pricewatch.py history --tag Philips --changes --csv x.csv   # fra databasen
 python pricewatch/app/pricewatch.py prisjakt AC4221/11R1 5307    # laveste Prisjakt-pris (uten pris: vis)
+python pricewatch/app/pricewatch.py finn import data/finn-mails/*.json   # FINN-varsler (.eml, .json, .txt)
+python pricewatch/app/pricewatch.py finn list                     # søk, katalog og annonser som venter
+python pricewatch/app/pricewatch.py finn classify [--all]         # klassifiser med OpenAI
 ```
 
 Sett `PYTHONIOENCODING=utf-8` i Git Bash, ellers blir æøå feil i konsollen.
@@ -51,9 +57,9 @@ PRICEWATCH_OPTIONS=<mappe>/options.json PRICEWATCH_DATA=<mappe> PRICEWATCH_PORT=
   python -u pricewatch/app/server.py
 ```
 `options.json` har samme nøkler som `config.yaml` (`base_url`, `api_key`, `cf_access_client_id`,
-`cf_access_client_secret`, `tag`, `interval_minutes`). Når `PRICEWATCH_OPTIONS` er satt, slipper
+`cf_access_client_secret`, `tag`, `interval_minutes`, `openai_api_key`, `openai_model`). Når `PRICEWATCH_OPTIONS` er satt, slipper
 serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkter: `GET /`,
-`GET status`, `GET products`, `POST sync`, `POST prisjakt`, alle relative fordi Ingress legger på et prefiks.
+`GET status`, `GET products`, `POST sync`, `POST prisjakt`, `POST classify`, alle relative fordi Ingress legger på et prefiks.
 
 ## Konfigurasjon
 
@@ -63,6 +69,9 @@ serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkt
 | `CD_API_KEY` | `api_key` | changedetection → Settings → API (header `x-api-key`) |
 | `CF_ACCESS_CLIENT_ID` / `_SECRET` | `cf_access_client_*` | valgfritt, må settes sammen |
 | `PRICEWATCH_DATA` | (alltid `/data`) | standard `./data` |
+| `OPENAI_API_KEY` | `openai_api_key` | valgfritt; uten nøkkel klassifiseres ingenting. Restricted-nøkkel med bare Responses: Write |
+| `OPENAI_MODEL` | `openai_model` | standard `gpt-6-luna` |
+| `PRICEWATCH_FINN_CONFIG` | (alltid `/config/finn.json`) | katalogen; standard `<data>/finn.json`. I HA: Samba-share `app_configs` |
 
 `.env` finnes i gjeldende mappe eller en mappe over skriptet. Ikke skriv ut eller logg verdiene.
 

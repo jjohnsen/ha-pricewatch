@@ -1,9 +1,12 @@
 # Plan: FINN-søkevarsler i Pricewatch
 
-Status (2026-12-19): planen er godkjent. Fase 1–3 er ferdige, men ikke committet: migreringen,
+Status (2026-12-20): planen er godkjent. Fase 1–3 er ferdige og committet: migreringen,
 parseren (`pricewatch/app/finn.py`), lagringen og CLI-en `finn import`/`finn list`. Testene ligger i
-`tests/` (`python -m unittest discover -s tests`). Fire ekte varsler fra Gmail er importert i en kopi av
-databasen. Hovedprisen per modell er siste pris.
+`tests/` (`python -m unittest discover -s tests`). Migreringen er deployet til HA i v1.4.1. Fire ekte varsler
+fra Gmail er importert i en kopi av databasen. Hovedprisen per modell er siste pris.
+Endret 2026-12-20: klassifiseringen er forenklet (bare `uklassifisert` klassifiseres, ny klassifisering av
+historikken startes for hånd) og kommer før kø-polleren. Fase 4 (klassifisering) er ferdig og testet lokalt
+mot OpenAI med de fire ekte varslene (`data/finn-mails/`, gitignored), men ikke deployet. Modell: `gpt-6-luna`.
 Bygger på overleveringen «E-post inn til pricewatch (FINN-søkevarsler)». Flyten fra Gmail via Cloudflare
 Email Routing og Worker til køen er uendret. Det som er nytt, er hvordan dataene lagres, klassifiseres og vises.
 
@@ -51,13 +54,13 @@ create table observations (
     item_id text not null default '',   -- FINN-ID; '' for Philips og Prisjakt
     title text,                         -- annonseteksten slik den står (uten «(Reservert) »)
     image_url text,
-    extra text,                         -- JSON: seller, location, reserved, conf, cat
+    extra text,                         -- JSON: seller, location, reserved
     primary key (watch_uuid, ts, model, item_id)
 );
 ```
 - Eksisterende rader kopieres med `item_id = ''`.
 - For FINN: `model` = navnet på modellen i katalogen, eller `ukjent`, `irrelevant` eller `uklassifisert`.
-  `name` = `model`. `list_price` = null. `extra.cat` = sjekksum av katalogen som ble brukt.
+  `name` = `model`. `list_price` = null.
 - Annonselenken lagres ikke. Den lages som `https://www.finn.no/<item_id>`.
 - Prisen lagres ved hver avlesning, som for Philips. Det blir ingen egen prishistorikk-tabell.
 
@@ -99,13 +102,14 @@ Nøkkelen er `search_id` eller søkenavnet slik det står i mailen. `search_id` 
 **Slik kjøres klassifiseringen**
 - Lagring avhenger aldri av AI. En mail lagres med `model = 'uklassifisert'` og fjernes fra køen. Deretter
   kjører en egen runde.
-- Runden finner annonser som er `uklassifisert`, eller der `extra.cat` ikke stemmer med gjeldende katalog, og
-  sender ett kall per watch med inntil 30 annonser (FINN-ID, tittel, pris, privat eller forhandler).
-  Resultatet skrives til alle observasjonene for annonsen.
-- Samme annonse i en ny mail får klassifiseringen den allerede har, hvis tittelen og katalogen er like. Da
-  trengs ikke noe nytt kall.
-- Endrer du katalogen, klassifiseres historikken på nytt. Det gjøres med maks 100 annonser per runde, så
-  kostnaden holder seg nede.
+- Runden finner bare annonser som er `uklassifisert`, og sender ett kall per 30 annonser per watch
+  (FINN-ID, tittel, pris, privat eller forhandler). Resultatet skrives til alle observasjonene for annonsen.
+- Samme annonse med samme tittel i en ny mail får modellen den allerede har. Da trengs ikke noe nytt kall.
+- Endrer du katalogen, gjelder den nye katalogen bare nye annonser. Historikken klassifiseres på nytt når du
+  ber om det: `finn classify --all` lokalt eller `POST classify` med `{"all": true}` i appen. Da settes
+  annonsene for watchen tilbake til `uklassifisert` og går gjennom runden. Det er ingen sjekksum av katalogen
+  og ingen grense per runde: noen hundre korte titler koster lite.
+- AI-en svarer bare med modell, ikke hvor sikker den er. `ukjent` betyr usikker.
 - Watcher uten katalog blir ikke klassifisert. Annonsene vises som «Ikke klassifisert».
 - Feiler OpenAI, logges feilen, og annonsene står som `uklassifisert` til neste runde.
 - Bare tittel, pris og selgertype sendes til OpenAI. Hilsenen og lenkene kommer aldri så langt, siden
@@ -137,9 +141,10 @@ Nøkkelen er `search_id` eller søkenavnet slik det står i mailen. `search_id` 
 | `cf_api_token` | `password?` | Queues Edit |
 | `mail_interval_minutes` | `int(1,1440)` | standard 5 |
 | `openai_api_key` | `password?` | uten nøkkel: ingen klassifisering |
-| `openai_model` | `str?` | standard bestemmes i fase 5 |
+| `openai_model` | `str?` | standard bestemmes i fase 4 |
 
-Alle er valgfrie. Køen polles bare når de tre `cf_*`-feltene er satt. Uten dem fungerer appen som i dag.
+Alle er valgfrie. `openai_*` kommer i fase 4 og `cf_*`/`mail_interval_minutes` i fase 5.
+Køen polles bare når de tre `cf_*`-feltene er satt. Uten dem fungerer appen som i dag.
 I tillegg kommer `map: addon_config` i `config.yaml` for katalogfilen. Navn og beskrivelser legges inn i
 `translations/{en,nb}.yaml`.
 
@@ -159,7 +164,8 @@ Egen tråd i `server.py` med egen SQLite-tilkobling (`timeout=30`). Den bruker i
 
 ## Filer
 
-- `pricewatch/app/finn.py`: parser (ren funksjon), lagring og klassifiseringsrunde.
+- `pricewatch/app/finn.py`: parser (ren funksjon) og lagring.
+- `pricewatch/app/classify.py`: katalog og klassifiseringsrunde.
 - `pricewatch/app/cfqueue.py`: pull og ack. HTTP-funksjonen kan byttes ut, så testene bruker en mock.
 - `pricewatch/app/openai_client.py`: kall med JSON-skjema via `urllib`. Kan også byttes ut i tester.
 - `pricewatch/app/store.py`: migrering. `changedetection.py` og `prisjakt.py`: endringene over.
@@ -177,9 +183,10 @@ Egen tråd i `server.py` med egen SQLite-tilkobling (`timeout=30`). Den bruker i
 2. **Parser** og enhetstester (7.1, 7.2, 7.3 og kanttilfellene).
 3. **Lagring**: watchen opprettes automatisk, snapshot og observasjoner lagres i én transaksjon, og samme
    mail lagres ikke to ganger. Legger også til CLI `finn import`.
-4. **Kø-poller** og nye innstillinger. Testes mot mock.
-5. **Klassifisering**, katalogfil og CLI. Testes mot en mock av OpenAI. Modell og API sjekkes mot
-   OpenAI-dokumentasjonen.
+4. **Klassifisering**, katalogfil, CLI `finn classify`, `POST classify` og innstillingene `openai_*`.
+   Testes mot en mock av OpenAI og deretter mot OpenAI med de fire ekte varslene. Modell og API sjekkes mot
+   OpenAI-dokumentasjonen. Arven i `store_alert` forenkles (bare modellen, ikke `cat`/`conf`).
+5. **Kø-poller** og innstillingene `cf_*`/`mail_interval_minutes`. Testes mot mock.
 6. **Rapport** for FINN. Sjekkes med skjermbilde (1300px og 375px).
 7. **Worker** og lokal test med `wrangler dev` og en syntetisk `.eml` laget fra fixturene.
    `ALLOWED_GMAIL` og `CONFIRM_FORWARD_TO` settes som secrets, ikke i `wrangler.toml`, så e-postadressene
@@ -199,6 +206,8 @@ Brukeren ser over planen etter hver fase. Deploy til HA skjer bare etter godkjen
    ekte mail.
 4. **Bilder på forhandlerannonser:** sjekkes på ekte data etter at vi er i gang.
 5. **`map: addon_config`:** syntaksen sjekkes mot HA-dokumentasjonen i fase 4.
+6. **IMAP i stedet for Worker og kø:** appen kan lese varslene fra Gmail med `imaplib` (egen Gmail-konto eller
+   etikett og app-passord). Da forsvinner fase 7 og det meste av fase 5. Avgjøres før fase 5.
 
 ## Kjente begrensninger
 

@@ -17,6 +17,7 @@ Bruk:
   python pricewatch.py prisjakt AC4221/11R1 5307      # legg inn laveste Prisjakt-pris (uten pris: vis)
   python pricewatch.py finn import varsel.eml         # les FINN-søkevarsler (.eml, kømelding .json, tekst .txt)
   python pricewatch.py finn list                     # FINN-watcher (lagrede søk)
+  python pricewatch.py finn classify [--all]         # klassifiser annonser med OpenAI (katalog i finn.json)
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import classify
 import finn
 from changedetection import api_get, list_watches, select_watches, sync, watch_label
 from config import PricewatchError
@@ -51,13 +53,19 @@ def finn_cli(args) -> None:
     con = db()
     try:
         if args.finn_cmd == "list":
-            for uuid, label, last, mails, ads in con.execute(
-                    "select w.uuid, w.label, w.last_checked,"
-                    " (select count(*) from snapshots s where s.watch_uuid = w.uuid),"
-                    " (select count(distinct item_id) from observations o where o.watch_uuid = w.uuid)"
-                    " from watches w where w.source = ? order by w.label", (finn.SOURCE,)):
-                when = datetime.fromtimestamp(last).strftime("%Y-%m-%d %H:%M") if last else "-"
-                print(f"{uuid:22}  {label:30.30}  {mails:4d} mailer  {ads:5d} annonser  siste {when}")
+            print(f"Katalog: {classify.catalog_path()}")
+            for w in classify.watches_status(con):
+                print(f"{w['search_id']:12}  {w['label']:30.30}  {w['ads']:5d} annonser  {w['unclassified']:5d} venter"
+                      f"  {'katalog' if w['catalog'] else 'uten katalog'}  siste {w['last'] or '-'}")
+            return
+        if args.finn_cmd == "classify":
+            for uuid, n in classify.classify(con, args.all, args.watch).items():
+                print(f"{uuid}: {n} annonser klassifisert")
+            for model, n in con.execute(
+                    "select model, count(distinct item_id) from observations o join watches w on w.uuid = o.watch_uuid"
+                    " where w.source = ? and (? is null or w.uuid in (?, ?)) group by model order by 2 desc",
+                    (finn.SOURCE, args.watch, args.watch, finn.watch_uuid(args.watch or ""))):
+                print(f"  {n:4d}  {model}")
             return
         for name in args.files:
             for msg in _read_messages(Path(name)):
@@ -108,7 +116,10 @@ def main() -> None:
     fsub = fn.add_subparsers(dest="finn_cmd", required=True)
     fi = fsub.add_parser("import", help="les varsler fra .eml, kømelding (.json) eller tekstdel (.txt)")
     fi.add_argument("files", nargs="+", metavar="FIL")
-    fsub.add_parser("list", help="vis FINN-watcher (lagrede søk)")
+    fsub.add_parser("list", help="vis FINN-watcher (lagrede søk) og om de har katalog")
+    fc = fsub.add_parser("classify", help="klassifiser annonser som venter (krever OPENAI_API_KEY og finn.json)")
+    fc.add_argument("--watch", metavar="ID", help="bare dette søket (søkets ID)")
+    fc.add_argument("--all", action="store_true", help="klassifiser hele historikken på nytt (etter endret katalog)")
 
     rp = sub.add_parser("report", help="lag HTML-rapport fra lokal database")
     rp.add_argument("--tag", help="bare denne gruppen")

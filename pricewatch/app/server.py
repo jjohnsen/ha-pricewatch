@@ -10,6 +10,8 @@ Endepunkter (relative, så de virker bak Ingress-prefikset):
   POST sync     start en sync nå
   POST prisjakt JSON {model, price, name?} lagrer laveste Prisjakt-pris, eller {model, delete: ts}
                 sletter et innlegg. Rapporten skrives på nytt.
+  POST classify JSON {all?, watch?} klassifiserer FINN-annonser som venter. all: hele historikken på nytt
+                (etter endret katalog). watch: bare dette søket (søkets ID).
 """
 
 from __future__ import annotations
@@ -23,9 +25,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import changedetection
+import classify
+import openai_client
 import prisjakt
 import report
 from config import PricewatchError, data_dir
+from store import db
 
 OPTIONS_PATH = Path(os.environ.get("PRICEWATCH_OPTIONS", "/data/options.json"))
 INGRESS_IP = "172.30.32.2"
@@ -41,11 +46,15 @@ def load_options() -> dict:
         "CD_API_KEY": opts.get("api_key"),
         "CF_ACCESS_CLIENT_ID": opts.get("cf_access_client_id"),
         "CF_ACCESS_CLIENT_SECRET": opts.get("cf_access_client_secret"),
+        "OPENAI_API_KEY": opts.get("openai_api_key"),
+        "OPENAI_MODEL": opts.get("openai_model"),
     }
     for key, value in env.items():
         if value:
             os.environ[key] = value
     os.environ.setdefault("PRICEWATCH_DATA", "/data")
+    if "PRICEWATCH_OPTIONS" not in os.environ:  # i Home Assistant: katalogen ligger i appens konfigurasjonsmappe
+        os.environ.setdefault("PRICEWATCH_FINN_CONFIG", "/config/finn.json")
     return {
         "tag": opts.get("tag") or os.environ.get("PRICEWATCH_TAG") or None,
         "interval": int(opts.get("interval_minutes") or os.environ.get("PRICEWATCH_INTERVAL", 60)) * 60,
@@ -57,7 +66,7 @@ def load_options() -> dict:
 
 OPTS = load_options()  # setter miljøvariablene modulene leser når de kalles
 REPORT = data_dir() / "report.html"
-state = {"running": False, "last_ok": None, "last_run": None, "error": None}
+state = {"running": False, "last_ok": None, "last_run": None, "error": None, "classify_error": None}
 wake = threading.Event()
 lock = threading.Lock()
 
@@ -69,6 +78,7 @@ def run_once() -> None:
         try:
             uuids, watches = changedetection.select_watches(OPTS["tag"], all_=not OPTS["tag"])
             changedetection.sync(uuids, watches)
+            run_classify()
             report.write_report(OPTS["tag"], REPORT)
             state["last_ok"], state["error"] = int(time.time()), None
         except PricewatchError as e:
@@ -79,6 +89,25 @@ def run_once() -> None:
             log.exception("Sync feilet")
         finally:
             state["running"] = False
+
+
+def run_classify(all_: bool = False, watch: str | None = None) -> dict:
+    """Klassifiser FINN-annonser som venter. En feil her stopper ikke sync, men vises i status."""
+    if not openai_client.enabled():
+        return {}
+    con = db()
+    try:
+        done = classify.classify(con, all_, watch)
+        state["classify_error"] = None
+        if any(done.values()):
+            log.info("Klassifisert: %s", done)
+        return done
+    except PricewatchError as e:
+        state["classify_error"] = str(e)
+        log.error("Klassifisering feilet: %s", e)
+        return {}
+    finally:
+        con.close()
 
 
 def loop() -> None:
@@ -113,7 +142,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = self.path.split("?")[0].rstrip("/")
         if path.endswith("/status") or path == "status":
-            self._send(200, json.dumps(state).encode(), "application/json")
+            con = db()
+            try:
+                finn_watches = classify.watches_status(con)
+            finally:
+                con.close()
+            body = {**state, "finn": finn_watches, "finn_catalog": str(classify.catalog_path())}
+            self._send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif path.endswith("products"):
             rows = []
             for c in report.build_report_data(OPTS["tag"])["categories"]:
@@ -139,6 +174,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(202, json.dumps({"started": True}).encode(), "application/json")
         elif path.endswith("prisjakt"):
             self._prisjakt()
+        elif path.endswith("classify"):
+            self._classify()
         else:
             self._send(404, b"", "text/plain")
 
@@ -160,6 +197,22 @@ class Handler(BaseHTTPRequestHandler):
             reply(200, result)
         except (ValueError, TypeError) as e:
             reply(400, {"error": str(e)})
+        except PricewatchError as e:
+            reply(500, {"error": str(e)})
+
+    def _classify(self) -> None:
+        def reply(code: int, obj: dict) -> None:
+            self._send(code, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            if not openai_client.enabled():
+                return reply(400, {"error": "openai_api_key er ikke satt"})
+            with lock:
+                done = run_classify(bool(body.get("all")), body.get("watch"))
+                report.write_report(OPTS["tag"], REPORT)
+            if state["classify_error"]:
+                return reply(500, {"error": state["classify_error"], "classified": done})
+            reply(200, {"classified": done})
         except PricewatchError as e:
             reply(500, {"error": str(e)})
 

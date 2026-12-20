@@ -12,6 +12,8 @@ ingress: true
 ingress_port: 8099
 panel_icon: "mdi:tag-text-outline"
 panel_title: "Prisoversikt"
+map:
+  - type: addon_config  # finn.json (katalog for FINN-klassifisering), /config i containeren
 options:
   base_url: "https://changedetection.jjohnsen.no"
   api_key: ""
@@ -24,3 +26,5 @@ schema:
   cf_access_client_secret: "password?"
   tag: "str?"
   interval_minutes: "int(5,1440)"
+  openai_api_key: "password?"
+  openai_model: "str?"

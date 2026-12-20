@@ -17,3 +17,9 @@ configuration:
   interval_minutes:
     name: Oppdateringsintervall (minutter)
     description: Hvor ofte nye snapshots hentes.
+  openai_api_key:
+    name: OpenAI API-nøkkel
+    description: Brukes til å klassifisere FINN-annonser etter katalogen i finn.json. Uten nøkkel klassifiseres ingenting.
+  openai_model:
+    name: OpenAI-modell
+    description: Tom betyr standardmodellen (gpt-6-luna).
