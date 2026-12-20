@@ -15,9 +15,16 @@ pricewatch/                     HA-appen (Docker build context)
   Dockerfile                    FROM ghcr.io/home-assistant/base-python:3.14-alpine3.24
   DOCS.md, README.md            vises i HA
   translations/{en,nb}.yaml     navn/beskrivelse for innstillingene
-  app/pricewatch.py             all logikk + CLI (bare standardbibliotek)
+  app/pricewatch.py             CLI (argparse); selve logikken ligger i modulene under
+  app/config.py                 leser .env, data_dir()
+  app/store.py                  SQLite: skjema, migreringer (PRAGMA user_version), db()
+  app/changedetection.py        API (api_get), parsing av Philips-snapshots, sync
+  app/prisjakt.py               Prisjakt-priser lagt inn for hånd
+  app/report.py                 build_report_data, write_report
+  app/finn.py                   FINN-søkevarsler: parser og lagring
   app/report_template.html      rapporten; data injiseres i /*__DATA__*/null
   app/server.py                 app-server: sync-løkke + HTTP for Ingress
+tests/                          unittest: python -m unittest discover -s tests
 .env / .env.example             nøkler for lokal CLI (.env er gitignored)
 .mcp.json                       ha-mcp-URL (hemmelig, gitignored)
 .claude/skills/prisjakt/         skill: slå opp og lagre laveste Prisjakt-pris
@@ -32,7 +39,7 @@ python pricewatch/app/pricewatch.py list
 python pricewatch/app/pricewatch.py snapshot <uuid> [timestamp]
 python pricewatch/app/pricewatch.py sync --tag Philips       # inkrementell, bare nye snapshots
 python pricewatch/app/pricewatch.py report --tag Philips     # -> report.html
-python pricewatch/app/pricewatch.py history --tag Philips --changes --csv x.csv
+python pricewatch/app/pricewatch.py history --tag Philips --changes --csv x.csv   # fra databasen
 python pricewatch/app/pricewatch.py prisjakt AC4221/11R1 5307    # laveste Prisjakt-pris (uten pris: vis)
 ```
 
@@ -118,7 +125,9 @@ Etter endringer i malen: kjør `report` og ta et skjermbilde med headless Edge
 
 ## Arbeidsregler
 
-- Ingen eksterne Python-avhengigheter; bare standardbiblioteket.
+- I appen: bare standardbiblioteket. Et bibliotek kan tas inn når det erstatter mye kode som er vanskelig
+  å få riktig, og bare etter at brukeren har godkjent det. Utviklingsverktøy (f.eks. `pytest`, `ruff`) er
+  greit, så lenge de ikke havner i Docker-bildet.
 - Hemmeligheter (`.env`, `.mcp.json`, options) skal aldri committes, skrives ut eller legges i docs.
 - Commit bare når brukeren ber om det. Commit-meldinger på norsk.
 - Installasjon av apper eller endringer på brukerens HA krever brukerens godkjenning først.

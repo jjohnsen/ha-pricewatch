@@ -22,6 +22,11 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import changedetection
+import prisjakt
+import report
+from config import PricewatchError, data_dir
+
 OPTIONS_PATH = Path(os.environ.get("PRICEWATCH_OPTIONS", "/data/options.json"))
 INGRESS_IP = "172.30.32.2"
 
@@ -50,10 +55,8 @@ def load_options() -> dict:
     }
 
 
-OPTS = load_options()
-import pricewatch  # noqa: E402  (leser miljøvariabler satt over)
-
-REPORT = pricewatch.data_dir() / "report.html"
+OPTS = load_options()  # setter miljøvariablene modulene leser når de kalles
+REPORT = data_dir() / "report.html"
 state = {"running": False, "last_ok": None, "last_run": None, "error": None}
 wake = threading.Event()
 lock = threading.Lock()
@@ -64,11 +67,11 @@ def run_once() -> None:
         state["running"] = True
         state["last_run"] = int(time.time())
         try:
-            uuids, watches = pricewatch.select_watches(OPTS["tag"], all_=not OPTS["tag"])
-            pricewatch.sync(uuids, watches)
-            pricewatch.write_report(OPTS["tag"], REPORT)
+            uuids, watches = changedetection.select_watches(OPTS["tag"], all_=not OPTS["tag"])
+            changedetection.sync(uuids, watches)
+            report.write_report(OPTS["tag"], REPORT)
             state["last_ok"], state["error"] = int(time.time()), None
-        except SystemExit as e:  # pricewatch bruker sys.exit for feilmeldinger
+        except PricewatchError as e:
             state["error"] = str(e)
             log.error("Sync feilet: %s", e)
         except Exception as e:
@@ -113,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps(state).encode(), "application/json")
         elif path.endswith("products"):
             rows = []
-            for c in pricewatch.build_report_data(OPTS["tag"])["categories"]:
+            for c in report.build_report_data(OPTS["tag"])["categories"]:
                 for pr in c["products"]:
                     ref = pr["ref"][-1] if pr["ref"] else None
                     rows.append({"model": pr["model"], "name": pr["name"], "category": c["label"],
@@ -147,17 +150,17 @@ class Handler(BaseHTTPRequestHandler):
             model = str(body.get("model") or "")
             with lock:  # ikke skriv mens en sync pågår
                 if body.get("delete"):
-                    if not pricewatch.delete_ref_price(model, int(body["delete"])):
+                    if not prisjakt.delete_ref_price(model, int(body["delete"])):
                         return reply(404, {"error": "Fant ikke innlegget"})
                     result = {"deleted": int(body["delete"])}
                 else:
-                    result = pricewatch.add_ref_price(model, body.get("price"), body.get("name"))
-                pricewatch.write_report(OPTS["tag"], REPORT)
+                    result = prisjakt.add_ref_price(model, body.get("price"), body.get("name"))
+                report.write_report(OPTS["tag"], REPORT)
             log.info("Prisjakt %s: %s", model, result)
             reply(200, result)
         except (ValueError, TypeError) as e:
             reply(400, {"error": str(e)})
-        except SystemExit as e:
+        except PricewatchError as e:
             reply(500, {"error": str(e)})
 
     def log_message(self, fmt, *args) -> None:  # stille tilgangslogg

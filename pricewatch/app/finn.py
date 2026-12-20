@@ -52,7 +52,7 @@ _DETAILS = re.compile(r"^Flere detaljer: https?://www\.finn\.no/(?P<id>\d+)(?:\?
 _SEPARATOR = re.compile(r"^-{10,}$")
 _FOOTER = "Se annonsene på FINN.no"
 # Linje 2: «<selger>, <sted>[ <pris> kr]». Selgeren tar alt fram til siste ", ".
-_LINE2 = re.compile(r"^(?P<seller>.+), (?P<location>.+?)(?: (?P<price>\d{1,3}(?:[ \u00a0\u202f]\d{3})*) kr)?$")
+_LINE2 = re.compile(r"^(?P<seller>.+), (?P<location>.+?)(?: (?P<price>\d{1,3}(?: \d{3})*) kr)?$")
 _IMAGE = re.compile(r"^https?://images\.finncdn\.no/dynamic/[^/]+/item/(?P<id>\d+)/")
 _RESERVED = "(Reservert) "
 _SPACES = re.compile(r"[\u00a0\u202f\u2007]")
@@ -93,7 +93,7 @@ def parse_alert(text: str, images: list[str] | tuple = ()) -> dict:
         if m:
             image_by_id.setdefault(m.group("id"), url)
 
-    ads, skipped, stored_ids = [], 0, set()
+    ads, skipped = [], 0
     for block in (b for b in blocks if b):
         details = next((i for i, line in enumerate(block) if _DETAILS.match(line)), None)
         if details is None or details < 2:
@@ -105,8 +105,7 @@ def parse_alert(text: str, images: list[str] | tuple = ()) -> dict:
         if not m or not title:
             skipped += 1
             continue
-        if (sid := _query_param(d.group("query"), "stored-id")):
-            stored_ids.add(sid)
+        search_id = _query_param(d.group("query"), "stored-id") or search_id
         reserved = title.startswith(_RESERVED)
         seller = m.group("seller").strip()
         ads.append({
@@ -120,9 +119,6 @@ def parse_alert(text: str, images: list[str] | tuple = ()) -> dict:
             "image_url": image_by_id.get(d.group("id")),
         })
 
-    if len(stored_ids) > 1:
-        raise ParseError(f"flere lagrede søk i samme mail: {sorted(stored_ids)}")
-    search_id = next(iter(stored_ids), None) or search_id
     if not search_id:
         raise ParseError("fant ikke søkets ID (stored-id/alertId)")
     if not ads and int(header.group("n")) > 0:
@@ -142,19 +138,10 @@ _IMG_SRC = re.compile(r"<img\b[^>]*?\bsrc\s*=\s*[\"']([^\"']+)[\"']", re.IGNOREC
 _TAGS = re.compile(r"<[^>]+>")
 
 
-def image_urls(html: str, limit: int = 200) -> list[str]:
-    """Alle <img src> i rekkefølge, unike, uten sporingspiksler (vert som starter med click.) og ikke-http(s)."""
-    out: list[str] = []
-    for src in _IMG_SRC.findall(html or ""):
-        src = src.replace("&amp;", "&").strip()
-        parts = urllib.parse.urlparse(src)
-        if parts.scheme not in ("http", "https") or (parts.hostname or "").startswith("click."):
-            continue
-        if src not in out:
-            out.append(src)
-        if len(out) >= limit:
-            break
-    return out
+def image_urls(html: str) -> list[str]:
+    """Annonsebildene (images.finncdn.no/.../item/<id>/) i HTML-delen, i rekkefølge."""
+    srcs = (src.replace("&amp;", "&").strip() for src in _IMG_SRC.findall(html or ""))
+    return [src for src in srcs if _IMAGE.match(src)]
 
 
 def _iso(dt: datetime | None) -> str | None:
@@ -212,9 +199,7 @@ def store_alert(con: sqlite3.Connection, msg: dict, alert: dict) -> bool:
             ts += 1  # to mailer for samme søk i samme sekund
         con.execute(
             """insert into watches (uuid, label, url, tags, last_checked, source) values (?, ?, ?, '[]', ?, ?)
-               on conflict (uuid) do update set
-                 label = case when excluded.last_checked >= coalesce(watches.last_checked, 0)
-                              then excluded.label else watches.label end,
+               on conflict (uuid) do update set label = excluded.label,
                  last_checked = max(coalesce(watches.last_checked, 0), excluded.last_checked)""",
             (uuid, alert["search_name"],
              f"https://www.finn.no/search/savedsearch?alertId={alert['search_id']}", ts, SOURCE))

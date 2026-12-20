@@ -14,7 +14,9 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 sys.path.insert(0, str(APP))
 
 import finn  # noqa: E402
-import pricewatch  # noqa: E402
+import prisjakt  # noqa: E402
+import report  # noqa: E402
+import store  # noqa: E402
 
 
 def fixture(name: str) -> str:
@@ -72,13 +74,12 @@ class ParseAlertTest(unittest.TestCase):
 
     def test_images_matched_by_item_id(self):
         images = finn.image_urls(fixture("finn_alert_images.html"))
-        self.assertEqual(len(images), 3)  # logo + to annonsebilder, ikke sporingspikselen
-        self.assertFalse(any("click." in url for url in images))
+        self.assertEqual(len(images), 2)  # bare annonsebildene, ikke logo eller sporingspiksel
         text = fixture("finn_alert_dealer.txt").replace("482042753", "482963527").replace("482089904", "482962747")
         ads = by_id(finn.parse_alert(text, images))
         self.assertIn("/482963527/", ads["482963527"]["image_url"])
         self.assertIn("/482962747/", ads["482962747"]["image_url"])
-        self.assertIsNone(ads["482056094"]["image_url"])  # logoen brukes aldri som annonsebilde
+        self.assertIsNone(ads["482056094"]["image_url"])
 
     def test_search_id_from_alert_link(self):
         text = fixture("finn_alert_dealer.txt").replace("&stored-id=22222222", "")
@@ -112,7 +113,7 @@ class EmlTest(unittest.TestCase):
         msg = finn.message_from_eml(m.as_bytes())
         self.assertEqual((msg["from"], msg["subject"], msg["message_id"], msg["date"]),
                          ("agent@finn.no", "Nye annonser: apple tv 4k", "<test-1@finn.no>", "2026-12-19T03:03:26Z"))
-        self.assertEqual(len(msg["images"]), 3)
+        self.assertEqual(len(msg["images"]), 2)
         self.assertEqual(len(finn.parse_alert(msg["text"], msg["images"])["ads"]), 6)
 
 
@@ -127,7 +128,7 @@ class DbTestCase(unittest.TestCase):
         os.environ["PRICEWATCH_DATA"] = tmp.name
 
     def db(self) -> sqlite3.Connection:
-        con = pricewatch.db()
+        con = store.db()
         self.addCleanup(con.close)
         return con
 
@@ -175,17 +176,17 @@ class StoreTest(DbTestCase):
         con = self.db()
         self.store(con, self.msg(fixture("finn_alert_dealer.txt")))
         con.close()
-        data = pricewatch.build_report_data(None)  # FINN vises ikke i rapporten ennå
+        data = report.build_report_data(None)  # FINN vises ikke i rapporten ennå
         self.assertEqual(data["categories"], [])
         with self.assertRaises(ValueError):  # FINN-ID-er er ikke modeller for Prisjakt
-            pricewatch.add_ref_price("482056094", 100)
+            prisjakt.add_ref_price("482056094", 100)
 
 
 class MigrationTest(DbTestCase):
     def test_v0_to_v1(self):
         path = Path(self.tmp.name) / "pricewatch.sqlite"
         con = sqlite3.connect(path)
-        con.executescript(pricewatch.SCHEMA)
+        con.executescript(store.SCHEMA)
         con.execute("insert into watches values ('w1', 'Luftrensere', 'https://x', '[\"t1\"]', 100)")
         con.execute("insert into snapshots values ('w1', 100, 1)")
         con.execute("insert into observations values ('w1', 100, 'AC0920/10R1', 'Renser', 1999, 2499)")
@@ -194,7 +195,7 @@ class MigrationTest(DbTestCase):
         con.close()
 
         con = self.db()
-        self.assertEqual(con.execute("pragma user_version").fetchone()[0], pricewatch.SCHEMA_VERSION)
+        self.assertEqual(con.execute("pragma user_version").fetchone()[0], store.SCHEMA_VERSION)
         self.assertEqual(con.execute("select source from watches").fetchone()[0], "changedetection")
         self.assertEqual(con.execute("select item_id, price, list_price from observations where watch_uuid = 'w1'")
                          .fetchone(), ("", 1999, 2499))

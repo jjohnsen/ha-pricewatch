@@ -162,8 +162,10 @@ Egen tråd i `server.py` med egen SQLite-tilkobling (`timeout=30`). Den bruker i
 - `pricewatch/app/finn.py`: parser (ren funksjon), lagring og klassifiseringsrunde.
 - `pricewatch/app/cfqueue.py`: pull og ack. HTTP-funksjonen kan byttes ut, så testene bruker en mock.
 - `pricewatch/app/openai_client.py`: kall med JSON-skjema via `urllib`. Kan også byttes ut i tester.
-- `pricewatch/app/pricewatch.py`: migrering, endringene over, FINN i `build_report_data`, CLI
-  `finn import <fil>` (les en kømelding eller tekstdel uten kø) og `finn classify`.
+- `pricewatch/app/store.py`: migrering. `changedetection.py` og `prisjakt.py`: endringene over.
+- `pricewatch/app/report.py`: FINN i `build_report_data`.
+- `pricewatch/app/pricewatch.py`: CLI `finn import <fil>` (les en kømelding eller tekstdel uten kø) og
+  `finn classify`.
 - `pricewatch/app/report_template.html`: visning av FINN-kategorier.
 - `tests/`: `unittest` og fixtures fra overleveringen (avsnitt 7).
 - `cloudflare/email-worker/`: Workeren (TypeScript, `postal-mime`, wrangler).
