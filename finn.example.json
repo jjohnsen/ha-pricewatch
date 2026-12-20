@@ -1,14 +1,14 @@
 {
   "89786112": {
-    "description": "Apple TV-bokser. Ikke HomePod, receivere, TV-er eller fjernkontroller alene.",
+    "description": "Apple TV-bokser. Ikke TV-er, HomePod, andre strømmebokser eller fjernkontroller/tilbehør alene. Lagringsstørrelse alene avgjør ikke modellen.",
     "min_price": 50,
     "models": {
-      "Apple TV 4K 4. gen": "2026. Selgerne skriver «4. gen» eller «nyeste generasjon».",
-      "Apple TV 4K 3. gen 128 GB": "A2843, Wi-Fi + Ethernet, 2022",
-      "Apple TV 4K 3. gen 64 GB": "A2737, bare Wi-Fi, 2022",
-      "Apple TV 4K 2. gen": "A2169, 2021, 32/64 GB",
-      "Apple TV 4K 1. gen": "A1842, 2017, 32/64 GB",
-      "Apple TV HD": "A1625, 2015, uten 4K"
+      "Apple TV 4K (4. generasjon)": "A3593, 2026, A19, Wi-Fi 7. Finnes bare som 128 GB med Ethernet, så «128 GB + Ethernet» uten generasjon kan også være 3. gen.",
+      "Apple TV 4K (3. generasjon) Wi-Fi + Ethernet": "A2843, 2022, 128 GB, A15. Siri Remote med USB-C.",
+      "Apple TV 4K (3. generasjon) Wi-Fi": "A2737, 2022, 64 GB, uten Ethernet-port. Siri Remote med USB-C.",
+      "Apple TV 4K (2. generasjon)": "A2169, 2021, 32 eller 64 GB, A12. Siri Remote med Lightning.",
+      "Apple TV 4K (1. generasjon)": "A1842, 2017, 32 eller 64 GB, A10X. Svart fjernkontroll med berøringsflate.",
+      "Eldre modeller": "Apple TV uten 4K: Apple TV HD (A1625, 2015) og eldre (A1218, A1378, A1427, A1469)."
     }
   }
 }

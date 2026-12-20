@@ -52,7 +52,9 @@ def _instructions(label: str, entry: dict) -> str:
         f"Du klassifiserer annonser fra FINN.no-søket «{label}». {entry.get('description', '')}\n"
         "For hver annonse: velg modellen annonsen selger, ut fra tittelen. Modellene:\n"
         f"{models}\n"
-        f"Svar «{UNKNOWN}» hvis annonsen gjelder et slikt produkt, men tittelen ikke sier sikkert hvilken modell. "
+        "Velg en modell bare når det som står i tittelen, passer med én og bare én modell i listen. "
+        f"Svar «{UNKNOWN}» hvis annonsen gjelder et slikt produkt, men tittelen passer med flere modeller "
+        "eller ikke sier hvilken. "
         f"Svar «{IRRELEVANT}» hvis annonsen gjelder noe annet (tilbehør, andre produkter, kjøpes-annonser). "
         "Svar for hver annonse i listen, med samme item_id."
     )
