@@ -1,6 +1,6 @@
 # Handover: Pricewatch som Home Assistant-app
 
-Sist oppdatert: 2026-12-19. Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
+Sist oppdatert: 2026-12-20. Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
 
 ## Mål
 
@@ -10,7 +10,7 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 ## Status
 
 **Ferdig og verifisert på Home Assistant (2026-12-19)**
-- Appen er installert som `local_pricewatch` (nå v1.4.0) og kjører. Bygget med
+- Appen er installert som `local_pricewatch` (nå v1.4.1) og kjører. Bygget med
   `base-python:3.14-alpine3.24` gikk uten feil. boot: auto, ingress_panel: på (vises som **Prisoversikt**).
 - Første sync fra HA: 397 snapshots i 3 kategorier, rapport med 107 produkter.
 - Via Ingress-proxyen: `GET /` gir rapporten (med «Oppdater nå»), `GET status` gir OK, og `POST sync`
@@ -34,6 +34,9 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
   boks med siste pris, sammenligning, historikk, prisfelt og sletting (`POST prisjakt`); oransje linje i grafen;
   kolonne «Prisjakt» i tabellen; CLI `prisjakt`. Testet lokalt på kopi av databasen (CLI, lagring, feil, sletting,
   1280px og 375px).
+- v1.4.1 (2026-12-20): koden er delt i moduler (`config`, `store`, `changedetection`, `prisjakt`, `report`,
+  `finn`), og databasen er migrert til versjon 1 for FINN (fase 1–3 i [PLAN-FINN.md](PLAN-FINN.md)). Deployet med
+  app-backup først (`3cbd3820`, v1.4.0). Via Ingress: 107 produkter og de 5 Prisjakt-prisene er uendret, og sync er OK.
 
 **Ikke verifisert**
 - Visuell sjekk av panelet i HA-grensesnittet og HA-appen på mobil (tooltip, produktvisning og
@@ -42,7 +45,7 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 - `watchdog` er av; vurder å slå den på.
 
 **Git**
-- Alt er committet: `a50ff47` (CLI), `10dfa9a` (HA-app), `3373702` (v1.1.0), `40a095b` (v1.2.0) og v1.3.x.
+- Alt er committet: `a50ff47` (CLI), `10dfa9a` (HA-app), `3373702` (v1.1.0), `40a095b` (v1.2.0), v1.3.x, v1.4.x og FINN fase 1–3.
   Ingen remote.
 
 ## Neste steg
