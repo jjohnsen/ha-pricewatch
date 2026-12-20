@@ -416,13 +416,13 @@ const googleUrl = m => `https://www.google.com/search?q=${encodeURIComponent('"'
 
 const COLS = [
   { key: "name", label: "Produkt", type: "text" },
-  { key: "model", label: "Modellnummer", type: "text" },
-  { key: "price", label: "Siste pris", type: "num" },
-  { key: "list_price", label: "Siste utsalgspris", type: "num", title: "Foreslått utsalgspris (veiledende) ved siste observerte pris" },
+  { key: "model", label: "Modell", type: "text", title: "Modellnummer" },
+  { key: "price", label: "Pris", type: "num", title: "Siste pris" },
+  { key: "list_price", label: "Salgspris", type: "num", title: "Foreslått utsalgspris (veiledende) ved siste observerte pris" },
   { key: "discount", label: "Rabatt", type: "num" },
   { key: "ref_price", label: "Prisjakt", type: "num", title: "Laveste pris for ny modell på Prisjakt (lagt inn for hånd)" },
-  { key: "max", label: "Høyeste observerte pris", type: "num" },
-  { key: "min", label: "Laveste observerte pris", type: "num" },
+  { key: "max", label: "Høy", type: "num", title: "Høyeste observerte pris" },
+  { key: "min", label: "Lav", type: "num", title: "Laveste observerte pris" },
 ];
 
 const byId = {};

@@ -88,7 +88,7 @@ serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkt
   Regelen brukes ved rapportering (`build_report_data`) og i `history`; databasen lagrer rådata.
 - **Tilgjengelighet per snapshot:** `a` = med gyldig pris, `u` = uten gyldig pris, `x` = ikke på
   siden. Snapshots med 0 produkter (feilside/meny) ignoreres helt.
-- **«Siste utsalgspris»** = Philips' *Foreslått utsalgspris* (veiledende).
+- **«Salgspris»** (kolonnen) = Philips' *Foreslått utsalgspris* (veiledende) ved siste pris.
 - **Sidegrense:** hver watch følger bare `currentPage=0`, maks 12 produkter. «Ikke på siden» kan
   bety side 2. Kjent begrensning; løsningen er flere watches i samme gruppe.
 - **Prisjakt-priser** (laveste pris for *ny* modell, lagt inn for hånd) lagres som `observations`-rader med
