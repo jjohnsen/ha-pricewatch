@@ -47,6 +47,7 @@ python pricewatch/app/pricewatch.py prisjakt AC4221/11R1 5307    # laveste Prisj
 python pricewatch/app/pricewatch.py finn import data/finn-mails/*.json   # FINN-varsler (.eml, .json, .txt)
 python pricewatch/app/pricewatch.py finn list                     # søk, katalog og annonser som venter
 python pricewatch/app/pricewatch.py finn classify [--all]         # klassifiser med OpenAI
+python tests/eval_apple_tv.py [--runs 2]                         # 63 ekte Apple TV-titler mot fasit (OpenAI)
 ```
 
 Sett `PYTHONIOENCODING=utf-8` i Git Bash, ellers blir æøå feil i konsollen.

@@ -25,7 +25,7 @@ class FakeAI:
     def __call__(self, instructions, data, name, schema):
         ads = [json.loads(line) for line in data.splitlines()]
         self.calls.append({"instructions": instructions, "ads": ads, "schema": schema})
-        return {"ads": [{"item_id": a["item_id"], "model": self.answers[a["item_id"]]}
+        return {"ads": [{"item_id": a["item_id"], "model": self.answers[a["item_id"]], "reason": "fordi"}
                         for a in ads if a["item_id"] in self.answers]}
 
 
@@ -64,8 +64,10 @@ class ClassifyTest(DbTestCase):
         models = self.models()
         self.assertEqual((models["482042753"], models["482056094"]), ("Apple TV 4K 1. gen", "irrelevant"))
         self.assertEqual(list(models.values()).count(finn.UNCLASSIFIED), 4)  # ikke besvart: venter til neste runde
-        name = self.con.execute("select name from observations where item_id = '482042753'").fetchone()[0]
-        self.assertEqual(name, "Apple TV 4K 1. gen")
+        name, reason = self.con.execute("select name, json_extract(extra, '$.reason') from observations"
+                                        " where item_id = '482042753'").fetchone()
+        self.assertEqual((name, reason), ("Apple TV 4K 1. gen", "fordi"))
+        self.assertIn("reason", call["schema"]["properties"]["ads"]["items"]["required"])
 
         # Neste runde sender bare de som venter
         ai2 = FakeAI({})
@@ -76,8 +78,9 @@ class ClassifyTest(DbTestCase):
         classify.classify(self.con, respond=FakeAI({"482042753": "Apple TV 4K 1. gen"}))
         text = fixture("finn_alert_dealer.txt").replace("2 249 kr", "1 999 kr")
         self.store("<b@finn.no>", text, "2026-12-02T03:05:50Z")
-        rows = self.con.execute("select model from observations where item_id = '482042753'").fetchall()
-        self.assertEqual(rows, [("Apple TV 4K 1. gen",), ("Apple TV 4K 1. gen",)])
+        rows = self.con.execute("select model, json_extract(extra, '$.reason') from observations"
+                                " where item_id = '482042753'").fetchall()
+        self.assertEqual(rows, [("Apple TV 4K 1. gen", "fordi")] * 2)  # ny mail arver modell og begrunnelse
 
         ai = FakeAI({"482042753": "Apple TV 4K 3. gen 128 GB"})
         classify.classify(self.con, all_=True, respond=ai)

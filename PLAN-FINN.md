@@ -7,6 +7,10 @@ fra Gmail er importert i en kopi av databasen. Hovedprisen per modell er siste p
 Endret 2026-12-20: klassifiseringen er forenklet (bare `uklassifisert` klassifiseres, ny klassifisering av
 historikken startes for hånd) og kommer før kø-polleren. Fase 4 (klassifisering) er ferdig og testet lokalt
 mot OpenAI med de fire ekte varslene (`data/finn-mails/`, gitignored), men ikke deployet. Modell: `gpt-6-luna`.
+Apple TV-katalogen (`finn.example.json`) har fire klasser: 4. gen, 3. gen Wi-Fi + Ethernet (også 128 GB uten
+generasjon), «Uønsket: Apple TV 4K 32/64 GB» og eldre modeller. AI-en gir en kort begrunnelse (`extra.reason`).
+`tests/eval_apple_tv.py`: 63 av 63 riktige på ekte titler fra desember, uten bilder. Bilder brukes ikke foreløpig;
+de løste bare noen få av annonsene som blir `ukjent`.
 Bygger på overleveringen «E-post inn til pricewatch (FINN-søkevarsler)». Flyten fra Gmail via Cloudflare
 Email Routing og Worker til køen er uendret. Det som er nytt, er hvordan dataene lagres, klassifiseres og vises.
 

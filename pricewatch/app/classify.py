@@ -7,6 +7,7 @@ Den ligger i PRICEWATCH_FINN_CONFIG (i appen /config/finn.json), ellers data_dir
 Bare annonser med model = 'uklassifisert' sendes til AI-en. Svaret kan bare være en modell fra katalogen,
 'ukjent' eller 'irrelevant' (enum i skjemaet). Etter en endring i katalogen klassifiseres historikken på
 nytt når du ber om det (all=True): annonsene settes tilbake til 'uklassifisert' og går gjennom runden.
+AI-ens korte begrunnelse lagres i extra.reason.
 """
 
 from __future__ import annotations
@@ -56,14 +57,16 @@ def _instructions(label: str, entry: dict) -> str:
         f"Svar «{UNKNOWN}» hvis annonsen gjelder et slikt produkt, men tittelen passer med flere modeller "
         "eller ikke sier hvilken. "
         f"Svar «{IRRELEVANT}» hvis annonsen gjelder noe annet (tilbehør, andre produkter, kjøpes-annonser). "
-        "Svar for hver annonse i listen, med samme item_id."
+        "Svar for hver annonse i listen, med samme item_id. "
+        "reason: kort begrunnelse på norsk (maks 12 ord), f.eks. hva i tittelen som avgjorde."
     )
 
 
 def _schema(item_ids: list[str], models: list[str]) -> dict:
-    ad = {"type": "object", "additionalProperties": False, "required": ["item_id", "model"], "properties": {
+    ad = {"type": "object", "additionalProperties": False, "required": ["item_id", "model", "reason"], "properties": {
         "item_id": {"type": "string", "enum": item_ids},
         "model": {"type": "string", "enum": [*models, UNKNOWN, IRRELEVANT]},
+        "reason": {"type": "string"},
     }}
     return {"type": "object", "additionalProperties": False, "required": ["ads"],
             "properties": {"ads": {"type": "array", "items": ad}}}
@@ -82,8 +85,8 @@ def classify(con: sqlite3.Connection, all_: bool = False, watch: str | None = No
             continue  # uten katalog: annonsene står som uklassifisert
         if all_:
             with con:
-                con.execute("update observations set model = ?, name = null where watch_uuid = ?",
-                            (finn.UNCLASSIFIED, uuid))
+                con.execute("update observations set model = ?, name = null, extra = json_remove(extra, '$.reason')"
+                            " where watch_uuid = ?", (finn.UNCLASSIFIED, uuid))
         # Én rad per annonse og tittel. Med max(ts) henter SQLite de andre kolonnene fra den nyeste raden.
         ads = [row[:4] for row in con.execute(
             "select item_id, title, price, json_extract(extra, '$.seller'), max(ts) from observations"
@@ -101,10 +104,11 @@ def classify(con: sqlite3.Connection, all_: bool = False, watch: str | None = No
             with con:
                 for row in answer["ads"]:
                     if row["item_id"] in titles:
-                        con.execute("update observations set model = ?, name = ?"
+                        con.execute("update observations set model = ?, name = ?,"
+                                    " extra = json_set(coalesce(extra, '{}'), '$.reason', ?)"
                                     " where watch_uuid = ? and item_id = ? and title = ? and model = ?",
-                                    (row["model"], row["model"], uuid, row["item_id"], titles.pop(row["item_id"]),
-                                     finn.UNCLASSIFIED))
+                                    (row["model"], row["model"], row["reason"], uuid, row["item_id"],
+                                     titles.pop(row["item_id"]), finn.UNCLASSIFIED))
                         done[uuid] += 1
             # Annonser AI-en ikke svarte på, står som uklassifisert til neste runde.
     return done

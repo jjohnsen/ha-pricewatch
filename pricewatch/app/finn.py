@@ -206,11 +206,14 @@ def store_alert(con: sqlite3.Connection, msg: dict, alert: dict) -> bool:
         con.execute("insert into snapshots (watch_uuid, ts, n_products, message_id, hits_total) values (?, ?, ?, ?, ?)",
                     (uuid, ts, len(alert["ads"]), message_id, alert["hits_total"]))
         for ad in alert["ads"]:
-            # Samme annonse med samme tittel beholder modellen den har fått før
-            model, name = con.execute(
-                "select model, name from observations where watch_uuid = ? and item_id = ? and title = ?"
-                " order by ts desc limit 1", (uuid, ad["item_id"], ad["title"])).fetchone() or (UNCLASSIFIED, None)
+            # Samme annonse med samme tittel beholder modellen (og begrunnelsen) den har fått før
+            model, name, reason = con.execute(
+                "select model, name, json_extract(extra, '$.reason') from observations"
+                " where watch_uuid = ? and item_id = ? and title = ? order by ts desc limit 1",
+                (uuid, ad["item_id"], ad["title"])).fetchone() or (UNCLASSIFIED, None, None)
             extra = {"seller": ad["seller"], "location": ad["location"], "reserved": ad["reserved"]}
+            if reason:
+                extra["reason"] = reason
             con.execute(
                 "insert or ignore into observations"
                 " (watch_uuid, ts, model, name, price, list_price, item_id, title, image_url, extra)"

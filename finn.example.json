@@ -1,14 +1,12 @@
 {
   "89786112": {
-    "description": "Apple TV-bokser. Ikke TV-er, HomePod, andre strømmebokser eller fjernkontroller/tilbehør alene. Lagringsstørrelse alene avgjør ikke modellen.",
+    "description": "Apple TV-bokser. Ikke TV-er, HomePod, andre strømmebokser, holdere eller fjernkontroller/tilbehør alene. Motsier tittelen seg selv, veier modellnummeret (A-nummer) tyngst, deretter lagringsstørrelsen.",
     "min_price": 50,
     "models": {
-      "Apple TV 4K (4. generasjon)": "A3593, 2026, A19, Wi-Fi 7. Finnes bare som 128 GB med Ethernet, så «128 GB + Ethernet» uten generasjon kan også være 3. gen.",
-      "Apple TV 4K (3. generasjon) Wi-Fi + Ethernet": "A2843, 2022, 128 GB, A15. Siri Remote med USB-C.",
-      "Apple TV 4K (3. generasjon) Wi-Fi": "A2737, 2022, 64 GB, uten Ethernet-port. Siri Remote med USB-C.",
-      "Apple TV 4K (2. generasjon)": "A2169, 2021, 32 eller 64 GB, A12. Siri Remote med Lightning.",
-      "Apple TV 4K (1. generasjon)": "A1842, 2017, 32 eller 64 GB, A10X. Svart fjernkontroll med berøringsflate.",
-      "Eldre modeller": "Apple TV uten 4K: Apple TV HD (A1625, 2015) og eldre (A1218, A1378, A1427, A1469)."
+      "Apple TV 4K (4. generasjon)": "A3593, 2026, A19, Wi-Fi 7. Velg bare når tittelen eller bildet sier 4. generasjon, A3593, 2026, A19 eller Wi-Fi 7.",
+      "Apple TV 4K (3. generasjon) Wi-Fi + Ethernet": "A2843, 2022, 128 GB, A15, Siri Remote med USB-C. Velg også for 128 GB eller «Wi-Fi + Ethernet» når generasjonen ikke står. Ethernet alene er ikke nok: 1. og 2. gen har også Ethernet-port.",
+      "Uønsket: Apple TV 4K 32/64 GB": "3. gen Wi-Fi 64 GB (A2737, 2022), 2. gen 32/64 GB (A2169, 2021), 1. gen 32/64 GB (A1842, 2017). Velg når tittelen sier 32 eller 64 GB (også med Ethernet), eller en av disse generasjonene, årstallene eller modellnumrene.",
+      "Eldre modeller": "Apple TV uten 4K: Apple TV HD (A1625, 2015) og eldre (A1218, A1378, A1427, A1469). De eldste (A1378, A1427, A1469) har en smal Apple Remote i aluminium med bare MENU og play/pause. Viser bildet en slik fjernkontroll, er det en eldre modell, selv om tittelen sier 4K."
     }
   }
 }
