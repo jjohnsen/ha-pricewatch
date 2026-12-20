@@ -10,6 +10,8 @@ Endepunkter (relative, så de virker bak Ingress-prefikset):
   POST sync     start en sync nå
   POST prisjakt JSON {model, price, name?} lagrer laveste Prisjakt-pris, eller {model, delete: ts}
                 sletter et innlegg. Rapporten skrives på nytt.
+  POST finn     JSON med ett FINN-varsel eller en liste (samme format som kømeldingene, se finn.py). Lagrer,
+                klassifiserer og skriver rapporten på nytt. Svarer med resultat per varsel.
   POST classify JSON {all?, watch?} klassifiserer FINN-annonser som venter. all: hele historikken på nytt
                 (etter endret katalog). watch: bare dette søket (søkets ID).
 """
@@ -26,6 +28,7 @@ from pathlib import Path
 
 import changedetection
 import classify
+import finn
 import openai_client
 import prisjakt
 import report
@@ -176,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
             self._prisjakt()
         elif path.endswith("classify"):
             self._classify()
+        elif path.endswith("finn"):
+            self._finn()
         else:
             self._send(404, b"", "text/plain")
 
@@ -199,6 +204,36 @@ class Handler(BaseHTTPRequestHandler):
             reply(400, {"error": str(e)})
         except PricewatchError as e:
             reply(500, {"error": str(e)})
+
+    def _finn(self) -> None:
+        def reply(code: int, obj) -> None:
+            self._send(code, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"[]")
+        except ValueError as e:
+            return reply(400, {"error": f"Ugyldig JSON: {e}"})
+        results = []
+        with lock:
+            con = db()
+            try:
+                for msg in body if isinstance(body, list) else [body]:
+                    if not finn.is_alert(msg.get("from"), msg.get("subject")):
+                        results.append({"message_id": msg.get("message_id"), "error": "ikke et FINN-søkevarsel"})
+                        continue
+                    try:
+                        alert = finn.parse_alert(msg.get("text") or "", msg.get("images") or [])
+                    except finn.ParseError as e:
+                        results.append({"message_id": msg.get("message_id"), "error": str(e)})
+                        continue
+                    new = finn.store_alert(con, msg, alert)
+                    results.append({"message_id": msg.get("message_id"), "search": alert["search_name"],
+                                    "ads": len(alert["ads"]), "new": new})
+            finally:
+                con.close()
+            classified = run_classify() if any(r.get("new") for r in results) else {}
+            report.write_report(OPTS["tag"], REPORT)
+        log.info("FINN-varsler: %d mottatt, %d nye", len(results), sum(bool(r.get("new")) for r in results))
+        reply(200, {"results": results, "classified": classified, "classify_error": state["classify_error"]})
 
     def _classify(self) -> None:
         def reply(code: int, obj: dict) -> None:

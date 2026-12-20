@@ -60,7 +60,7 @@ PRICEWATCH_OPTIONS=<mappe>/options.json PRICEWATCH_DATA=<mappe> PRICEWATCH_PORT=
 `options.json` har samme nøkler som `config.yaml` (`base_url`, `api_key`, `cf_access_client_id`,
 `cf_access_client_secret`, `tag`, `interval_minutes`, `openai_api_key`, `openai_model`). Når `PRICEWATCH_OPTIONS` er satt, slipper
 serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkter: `GET /`,
-`GET status`, `GET products`, `POST sync`, `POST prisjakt`, `POST classify`, alle relative fordi Ingress legger på et prefiks.
+`GET status`, `GET products`, `POST sync`, `POST prisjakt`, `POST classify`, `POST finn` (varsler inn), alle relative fordi Ingress legger på et prefiks.
 
 ## Konfigurasjon
 
