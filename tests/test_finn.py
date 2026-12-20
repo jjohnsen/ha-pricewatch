@@ -201,6 +201,18 @@ class ImageProxyTest(DbTestCase):
         self.assertIsNone(images.image_path("../etc/passwd", fetch=fetch))
         self.assertEqual(len(calls), 1)
 
+    def test_fill_images(self):
+        con = self.db()
+        text = fixture("finn_alert_dealer.txt")
+        msg = {"from": finn.SENDER, "subject": "Nye annonser: x", "date": "2026-12-01T03:05:50Z", "message_id": "<j@finn.no>",
+               "text": text, "images": []}
+        finn.store_alert(con, msg, finn.parse_alert(text))
+        url = "https://images.finncdn.no/dynamic/t480/item/482042753/abc?format=jpg"
+        self.assertEqual(finn.fill_images(con, [url, "https://example.com/x.jpg",
+                                                "https://images.finncdn.no/dynamic/t480/item/999/x"]), 1)
+        self.assertEqual(con.execute("select image_url from observations where item_id = '482042753'").fetchone()[0], url)
+        self.assertEqual(finn.fill_images(con, [url.replace("abc", "def")]), 0)   # har bilde fra før: endres ikke
+
 
 class MigrationTest(DbTestCase):
     def test_v0_to_v1(self):

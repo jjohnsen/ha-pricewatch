@@ -184,6 +184,21 @@ def _ts(value: str | None) -> int | None:
 
 # ---------------------------------------------------------------- lagring
 
+def fill_images(con: sqlite3.Connection, urls: list[str]) -> int:
+    """Fyll inn bildeadresser for annonser som er lagret uten bilde. Annonsens ID står i adressen.
+
+    Brukes når varsler er lagt inn uten HTML-delen. Returnerer antall annonser som fikk bilde.
+    """
+    n = 0
+    with con:
+        for url in urls:
+            m = _IMAGE.match(url or "")
+            if m:
+                n += con.execute("update observations set image_url = ? where item_id = ? and image_url is null",
+                                 (url, m.group("id"))).rowcount > 0
+    return n
+
+
 def store_alert(con: sqlite3.Connection, msg: dict, alert: dict) -> bool:
     """Lagre et parset varsel som snapshot + observasjoner. False hvis mailen er lagret fra før.
 

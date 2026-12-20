@@ -13,6 +13,7 @@ Endepunkter (relative, så de virker bak Ingress-prefikset):
                 sletter et innlegg. Rapporten skrives på nytt.
   POST finn     JSON med ett FINN-varsel eller en liste (samme format som kømeldingene, se finn.py). Lagrer,
                 klassifiserer og skriver rapporten på nytt. Svarer med resultat per varsel.
+  POST images   JSON-liste med bildeadresser (images.finncdn.no/.../item/<id>/...) for annonser uten bilde.
   POST classify JSON {all?, watch?} klassifiserer FINN-annonser som venter. all: hele historikken på nytt
                 (etter endret katalog). watch: bare dette søket (søkets ID).
 """
@@ -196,6 +197,8 @@ class Handler(BaseHTTPRequestHandler):
             self._classify()
         elif path.endswith("finn"):
             self._finn()
+        elif path.endswith("images"):
+            self._images()
         else:
             self._send(404, b"", "text/plain")
 
@@ -249,6 +252,22 @@ class Handler(BaseHTTPRequestHandler):
             report.write_report(OPTS["tag"], REPORT)
         log.info("FINN-varsler: %d mottatt, %d nye", len(results), sum(bool(r.get("new")) for r in results))
         reply(200, {"results": results, "classified": classified, "classify_error": state["classify_error"]})
+
+    def _images(self) -> None:
+        try:
+            urls = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"[]")
+        except ValueError as e:
+            return self._send(400, json.dumps({"error": f"Ugyldig JSON: {e}"}).encode(), "application/json")
+        with lock:
+            con = db()
+            try:
+                n = finn.fill_images(con, urls if isinstance(urls, list) else [])
+            finally:
+                con.close()
+            if n:
+                report.write_report(OPTS["tag"], REPORT)
+        log.info("Bildeadresser: %d mottatt, %d annonser fikk bilde", len(urls), n)
+        self._send(200, json.dumps({"received": len(urls), "filled": n}).encode(), "application/json")
 
     def _classify(self) -> None:
         def reply(code: int, obj: dict) -> None:
