@@ -25,6 +25,7 @@ pricewatch/                     HA-appen (Docker build context)
   app/classify.py               klassifisering av FINN-annonser mot katalogen (finn.json)
   app/openai_client.py          OpenAI Responses API med strict JSON-skjema (urllib)
   app/images.py                 bildeproxy for FINN-annonser (cache i /data/images)
+  app/finn_status.py            status per FINN-annonse: sjekk mot finn.no eller satt for hånd
   app/report_template.html      rapporten; data injiseres i /*__DATA__*/null
   app/server.py                 app-server: sync-løkke + HTTP for Ingress
 tests/                          unittest: python -m unittest discover -s tests
@@ -61,7 +62,7 @@ PRICEWATCH_OPTIONS=<mappe>/options.json PRICEWATCH_DATA=<mappe> PRICEWATCH_PORT=
 `options.json` har samme nøkler som `config.yaml` (`base_url`, `api_key`, `cf_access_client_id`,
 `cf_access_client_secret`, `tag`, `interval_minutes`, `openai_api_key`, `openai_model`). Når `PRICEWATCH_OPTIONS` er satt, slipper
 serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkter: `GET /`,
-`GET status`, `GET products`, `POST sync`, `POST prisjakt`, `POST classify`, `POST finn` (varsler inn), `POST images` (bildeadresser for annonser uten bilde), `GET img/<id>` (bildeproxy), alle relative fordi Ingress legger på et prefiks.
+`GET status`, `GET products`, `POST sync`, `POST prisjakt`, `POST classify`, `POST finn` (varsler inn), `POST images` (bildeadresser for annonser uten bilde), `GET img/<id>` (bildeproxy), `POST check/<id>` (sjekk annonsen på finn.no), `POST ad/<id>` (`{status}` for hånd), alle relative fordi Ingress legger på et prefiks.
 
 ## Konfigurasjon
 
@@ -123,6 +124,12 @@ ikke FINN. Produktvisningen (`#p/finn:<id>|<modell>`) har prikkgraf (én prikk p
 30 dager) og annonseliste med bilde, lenke til finn.no, selger, sted, dato og AI-ens begrunnelse. Bildene lastes av
 appen via `img/<annonse-ID>` (`images.py`): første gang hentes bildet fra `images.finncdn.no` (bare adressen som er
 lagret for annonsen) og lagres i `/data/images/<ID>.jpg`. Åpnes rapporten som fil, lastes bildene rett fra FINN.
+
+Hver annonse har knappen «Sjekk» og en statusvelger (bare når siden serveres av appen). «Sjekk» (`POST check/<id>`) henter
+annonsesiden fra finn.no og leser `window.__staticRouterHydrationData` (`finn_status.py`): `itemData.disposed` = solgt,
+`itemData.meta.isInactive` = inaktiv, «(Reservert)» i tittelen = reservert, 404 = fjernet, ellers aktiv. Samtidig lagres
+gjeldende pris, tilstand, beskrivelse, sted, frakt og sist endret (vises under annonsen). Velgeren (`POST ad/<id>`) setter
+status for hånd. Siste handling gjelder. Lagres i tabellen `finn_ads` (migrering 2). Statusen påvirker ikke statistikken ennå.
 
 Etter endringer i malen: kjør `report` og ta et skjermbilde med headless Edge
 (`msedge --headless=new --screenshot=... --window-size=1300,1500 file:///...`) og se på det. Headless Edge har

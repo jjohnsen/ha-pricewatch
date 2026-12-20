@@ -14,6 +14,7 @@ from statistics import median
 
 import classify
 import finn
+import finn_status
 from config import PricewatchError
 from prisjakt import ref_prices
 from store import db
@@ -101,6 +102,7 @@ def finn_categories(con: sqlite3.Connection) -> list[dict]:
     irrelevant er utelatt. Hver modell har annonsene sine (nyeste først) med pris, selger, sted og bilde.
     """
     catalog = classify.load_catalog()
+    statuses = finn_status.all_(con)
     out = []
     for uuid, label, url, last_checked in con.execute(
             "select uuid, label, url, last_checked from watches where source = ? order by label", (finn.SOURCE,)):
@@ -122,6 +124,9 @@ def finn_categories(con: sqlite3.Connection) -> list[dict]:
             ad["prices"].append([ts, price])
         by_model: dict[str, list] = {}
         for ad in ads.values():
+            if s := statuses.get(ad["id"]):   # status fra sjekk mot finn.no eller satt for hånd
+                ad.update(status=s["status"], manual=s["manual"], status_ts=s["status_ts"],
+                          checked=s["checked"], info=s["info"])
             by_model.setdefault(ad["model"], []).append(ad)
         products = []
         for model, items in by_model.items():

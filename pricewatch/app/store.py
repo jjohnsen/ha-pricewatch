@@ -40,6 +40,14 @@ MIGRATIONS: dict[int, list[str]] = {
         "drop table observations",
         "alter table observations_v1 rename to observations",
     ],
+    2: [
+        # Status per FINN-annonse (finn_status.py): sjekket mot finn.no eller satt for hånd (manual = 1).
+        # info: JSON fra siste sjekk (pris, tilstand, beskrivelse, sted, frakt, endret).
+        """create table finn_ads (
+            item_id text primary key, status text, manual integer not null default 0,
+            status_ts integer, checked_at integer, info text
+        )""",
+    ],
 }
 SCHEMA_VERSION = max(MIGRATIONS)
 

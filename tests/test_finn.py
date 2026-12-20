@@ -214,6 +214,57 @@ class ImageProxyTest(DbTestCase):
         self.assertEqual(finn.fill_images(con, [url.replace("abc", "def")]), 0)   # har bilde fra før: endres ikke
 
 
+def ad_page(item: dict, meta: dict | None = None, **page) -> str:
+    """En annonseside slik finn.no lager den: dataene som JSON i en JS-streng."""
+    item = {**item, "meta": meta or {}}
+    data = {"loaderData": {"root": {}, "item-recommerce": {"itemData": item, "meta": {"isInactive": False}, **page}}}
+    return f"<html><script>window.__staticRouterHydrationData = JSON.parse({json.dumps(json.dumps(data))});</script></html>"
+
+
+class AdStatusTest(DbTestCase):
+    def test_parse_page(self):
+        import finn_status
+        sold = finn_status.parse_page(ad_page(
+            {"title": "Apple TV 4K", "disposed": True, "disposedText": "Solgt", "price": 900, "description": " Pen \n",
+             "extras": [{"id": "condition", "label": "Tilstand", "value": "Som ny"}],
+             "location": {"postalCode": "9019", "postalName": "Tromsø"}},
+            {"isInactive": True, "edited": "2026-12-15T13:27:18+01:00"},
+            transactableData={"eligibleForShipping": True}))
+        self.assertEqual(sold, {"status": "solgt", "status_text": "Solgt", "price": 900, "title": "Apple TV 4K",
+                                "condition": "Som ny", "description": "Pen", "location": "9019 Tromsø",
+                                "shipping": True, "edited": "2026-12-15T13:27:18+01:00"})
+        status = lambda item, meta=None: finn_status.parse_page(ad_page(item, meta))["status"]
+        self.assertEqual(status({"disposed": False}, {"isInactive": True}), "inaktiv")
+        self.assertEqual(status({"title": "(Reservert) Apple TV"}), "reservert")
+        self.assertEqual(status({"title": "Apple TV", "disposed": False}, {"isInactive": False}), "aktiv")
+        with self.assertRaises(finn_status.CheckError):
+            finn_status.parse_page("<html>ikke en annonse</html>")
+
+    def test_check_and_manual(self):
+        import finn_status
+        con = self.db()
+        text = fixture("finn_alert_dealer.txt")
+        msg = {"from": finn.SENDER, "subject": "Nye annonser: x", "date": "2026-12-01T03:05:50Z",
+               "message_id": "<s@finn.no>", "text": text, "images": []}
+        finn.store_alert(con, msg, finn.parse_alert(text))
+        page = finn_status.fetch("482042753", get=lambda _id: (200, ad_page({"title": "X", "price": 2000})))
+        saved = finn_status.save_check(con, "482042753", page)
+        self.assertEqual((saved["status"], saved["manual"], saved["info"]["price"]), ("aktiv", False, 2000))
+        gone = finn_status.fetch("482042753", get=lambda _id: (404, ""))
+        self.assertEqual(gone, {"status": "fjernet"})
+
+        manual = finn_status.set_manual(con, "482042753", "solgt")
+        self.assertEqual((manual["status"], manual["manual"], manual["info"]["price"]), ("solgt", True, 2000))
+        self.assertIsNone(finn_status.set_manual(con, "482042753", None)["status"])
+        for bad in [("482042753", "borte"), ("999", "solgt"), ("../x", "solgt")]:
+            with self.assertRaises(finn_status.CheckError):
+                finn_status.set_manual(con, *bad)
+
+        finn_status.set_manual(con, "482042753", "reservert")
+        ad = next(a for c in report.finn_categories(con) for p in c["products"] for a in p["ads"] if a["id"] == "482042753")
+        self.assertEqual((ad["status"], ad["manual"], ad["info"]["price"]), ("reservert", True, 2000))
+
+
 class MigrationTest(DbTestCase):
     def test_v0_to_v1(self):
         path = Path(self.tmp.name) / "pricewatch.sqlite"

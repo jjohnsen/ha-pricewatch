@@ -17,6 +17,9 @@ Endepunkter (relative, så de virker bak Ingress-prefikset):
                 eller {"urls": [...]}.
   POST classify JSON {all?, watch?} klassifiserer FINN-annonser som venter. all: hele historikken på nytt
                 (etter endret katalog). watch: bare dette søket (søkets ID).
+  POST check/<id>  henter annonsesiden på finn.no og lagrer status (aktiv, reservert, solgt, inaktiv, fjernet)
+                og info (pris, tilstand, beskrivelse, sted, frakt). Svarer med det som er lagret.
+  POST ad/<id>  JSON {status} setter status for hånd (status null fjerner den).
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from pathlib import Path
 import changedetection
 import classify
 import finn
+import finn_status
 import images
 import openai_client
 import prisjakt
@@ -200,6 +204,8 @@ class Handler(BaseHTTPRequestHandler):
             self._finn()
         elif path.endswith("images"):
             self._images()
+        elif m := re.search(r"(?:^|/)(check|ad)/(\d+)$", path):
+            self._ad_status(m.group(1), m.group(2))
         else:
             self._send(404, b"", "text/plain")
 
@@ -271,6 +277,28 @@ class Handler(BaseHTTPRequestHandler):
                 report.write_report(OPTS["tag"], REPORT)
         log.info("Bildeadresser: %d mottatt, %d annonser fikk bilde", len(urls), n)
         self._send(200, json.dumps({"received": len(urls), "filled": n}).encode(), "application/json")
+
+    def _ad_status(self, action: str, item_id: str) -> None:
+        def reply(code: int, obj: dict) -> None:
+            self._send(code, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        try:
+            if action == "check":
+                page = finn_status.fetch(item_id)   # utenfor låsen: kan ta noen sekunder
+            else:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            with lock:
+                con = db()
+                try:
+                    result = (finn_status.save_check(con, item_id, page) if action == "check"
+                              else finn_status.set_manual(con, item_id, body.get("status")))
+                finally:
+                    con.close()
+                report.write_report(OPTS["tag"], REPORT)
+        except (finn_status.CheckError, ValueError, AttributeError) as e:
+            log.warning("Annonse %s (%s): %s", item_id, action, e)
+            return reply(400 if action == "ad" else 502, {"error": str(e)})
+        log.info("Annonse %s: %s%s", item_id, result["status"], " (for hånd)" if action == "ad" else "")
+        reply(200, result)
 
     def _classify(self) -> None:
         def reply(code: int, obj: dict) -> None:

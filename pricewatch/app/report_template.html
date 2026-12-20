@@ -280,6 +280,18 @@
   .ad .a-why { font-style: italic; }
   .ad .a-price { flex: none; text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; }
   tr.rest td, .mrow.rest { color: var(--text-secondary); }
+  .badge.s-solgt { background: color-mix(in srgb, var(--warning-color, #ff9800) 22%, transparent); color: var(--text-primary); }
+  .badge.s-aktiv { background: color-mix(in srgb, var(--success-color) 16%, transparent); color: var(--text-primary); }
+  .ad.s-solgt .a-title, .ad.s-inaktiv .a-title, .ad.s-fjernet .a-title { color: var(--text-secondary); }
+  .ad .a-act { display: none; align-items: center; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+  body.app .ad .a-act { display: flex; }
+  .ad .a-act .ha-button { height: 30px; padding: 0 10px; font-size: 13px; }
+  .ad .a-act .ha-button svg.mdi { width: 18px; height: 18px; }
+  .ad .a-act select { height: 30px; padding: 0 8px; border-radius: 15px; font-size: 13px; }
+  .ad .a-act .msg { font-size: 12px; color: var(--error-color); }
+  .ad details { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  .ad details summary { cursor: pointer; width: max-content; }
+  .ad details p { white-space: pre-line; margin: 4px 0; color: var(--text-primary); }
 
   @media (max-width: 600px) {
     .ad { padding: 8px 12px; }
@@ -390,6 +402,7 @@ const ICON = {
   open: "M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z",
   back: "M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z",
   chevron: "M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z",
+  refresh: "M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z",
   close: "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z",
 };
 const svgIcon = (d, cls = "mdi") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -864,19 +877,37 @@ function finnChartSvg(p, W, H) {
 const FINN_LEGEND = `<div class="legend"><span><i style="background:var(--series-1);border-radius:50%;width:8px"></i>Annonse</span>` +
   `<span><i style="border-top:2px dashed var(--text-secondary);height:0;background:none"></i>Median siste 30 dager</span></div>`;
 
+// Status per annonse: sjekket mot finn.no (check/<id>) eller satt for hånd (ad/<id>)
+const AD_STATUS = { aktiv: "Aktiv", reservert: "Reservert", solgt: "Solgt", inaktiv: "Inaktiv", fjernet: "Fjernet" };
+function adStatusBadge(a) {
+  if (!a.status) return a.reserved ? `<span class="badge">Reservert</span>` : "";
+  const how = a.manual ? "Satt for hånd" : "Sjekket på FINN";
+  return `<span class="badge s-${a.status}" title="${how} ${fmtDateTime(a.status_ts)}">${esc((!a.manual && a.info?.status_text) || AD_STATUS[a.status])}</span>`;
+}
+function adHtml(a) {
+  const img = a.image ? `<img src="${esc(imgSrc(a))}" alt="" loading="lazy" referrerpolicy="no-referrer" ` +
+    `onerror="this.outerHTML='<div class=&quot;noimg&quot;></div>'">` : `<div class="noimg"></div>`;
+  const was = a.prices.length > 1 && a.prices[0][1] !== a.price ? ` <span class="dash" title="Første pris">(${fmtShort(a.prices[0][1])})</span>` : "";
+  const i = a.info || {};
+  const now = i.price != null && i.price !== a.price ? `<div class="dash" title="Pris på FINN ved siste sjekk">nå ${fmtShort(i.price)}</div>` : "";
+  const facts = [i.condition, i.shipping ? "Kan sendes" : null, a.checked ? "sjekket " + fmtNumDate(a.checked) : null].filter(Boolean);
+  const opts = `<option value="">Status …</option>` + Object.entries(AD_STATUS)
+    .map(([k, v]) => `<option value="${k}"${a.manual && a.status === k ? " selected" : ""}>${v}</option>`).join("") +
+    (a.manual ? `<option value="-">Fjern status</option>` : "");
+  return `<div class="ad${a.status ? " s-" + a.status : ""}" data-ad="${esc(a.id)}">${img}<div class="a-main">` +
+    `<a class="a-title" href="${finnUrl(a.id)}" target="_blank" rel="noopener">${esc(a.title)}</a>${adStatusBadge(a)}` +
+    `<div class="a-sub">${esc(a.seller)} · ${esc(a.location)} · ${fmtDate(a.first)}</div>` +
+    (facts.length ? `<div class="a-sub">${facts.map(esc).join(" · ")}</div>` : "") +
+    (a.reason ? `<div class="a-why">${esc(a.reason)}</div>` : "") +
+    (i.description ? `<details><summary>Beskrivelse</summary><p>${esc(i.description)}</p></details>` : "") +
+    `<div class="a-act"><button class="ha-button a-check" type="button" title="Hent status fra FINN">${svgIcon(ICON.refresh)}<span>Sjekk</span></button>` +
+    `<select class="a-set" aria-label="Sett status for hånd">${opts}</select><span class="msg" role="alert"></span></div>` +
+    `</div><div class="a-price">${fmtShort(a.price)}${was}${now}</div></div>`;
+}
+
 function finnProductHtml(p) {
   const stat = (k, v) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`;
-  const ads = p.ads.map(a => {
-    const img = a.image ? `<img src="${esc(imgSrc(a))}" alt="" loading="lazy" referrerpolicy="no-referrer" ` +
-      `onerror="this.outerHTML='<div class=&quot;noimg&quot;></div>'">` : `<div class="noimg"></div>`;
-    const was = a.prices.length > 1 && a.prices[0][1] !== a.price ? ` <span class="dash" title="Første pris">(${fmtShort(a.prices[0][1])})</span>` : "";
-    return `<div class="ad">${img}<div class="a-main">` +
-      `<a class="a-title" href="${finnUrl(a.id)}" target="_blank" rel="noopener">${esc(a.title)}</a>` +
-      (a.reserved ? `<span class="badge">Reservert</span>` : "") +
-      `<div class="a-sub">${esc(a.seller)} · ${esc(a.location)} · ${fmtDate(a.first)}</div>` +
-      (a.reason ? `<div class="a-why">${esc(a.reason)}</div>` : "") +
-      `</div><div class="a-price">${fmtShort(a.price)}${was}</div></div>`;
-  }).join("");
+  const ads = p.ads.map(adHtml).join("");
   return `<div class="p-top"><button class="icon-button" id="back" type="button" aria-label="Tilbake" title="Tilbake">${svgIcon(ICON.back)}</button>` +
     `<div><h1>${esc(p.name)}</h1><div class="t-sub">${esc(p.cat.label)} · FINN</div></div></div>` +
     `<section class="card"><div class="stats">` +
@@ -930,6 +961,29 @@ productView.addEventListener("submit", async e => {
   msg.textContent = ""; btn.disabled = true;
   try { await postRef({ model: form.dataset.model, price: form.price.value }); }
   catch (err) { msg.textContent = err.message; btn.disabled = false; }
+});
+// FINN: sjekk status eller sett den for hånd. Svaret oppdaterer annonsen her; rapporten er også skrevet på nytt.
+async function adAction(row, url, body) {
+  const msg = row.querySelector(".msg"), btn = row.querySelector(".a-check"), sel = row.querySelector(".a-set");
+  msg.textContent = ""; btn.disabled = sel.disabled = true;
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || `Feil ${r.status}`);
+    const a = current.ads.find(x => x.id === row.dataset.ad);
+    Object.assign(a, { status: data.status, manual: data.manual, status_ts: data.status_ts, checked: data.checked, info: data.info });
+    row.outerHTML = adHtml(a);
+  } catch (err) { msg.textContent = err.message; btn.disabled = sel.disabled = false; }
+}
+productView.addEventListener("click", e => {
+  const b = e.target.closest(".a-check");
+  if (b) adAction(b.closest(".ad"), "check/" + encodeURIComponent(b.closest(".ad").dataset.ad));
+});
+productView.addEventListener("change", e => {
+  const sel = e.target.closest(".a-set");
+  if (!sel || !sel.value) return;
+  const row = sel.closest(".ad");
+  adAction(row, "ad/" + encodeURIComponent(row.dataset.ad), { status: sel.value === "-" ? null : sel.value });
 });
 productView.addEventListener("click", async e => {
   const b = e.target.closest(".ref-del");
