@@ -560,7 +560,7 @@ function renderCategory(c) {
   const q = qEl.value.trim().toLowerCase();
   const onlyAvail = availEl.checked, finn = isFinn(c), cols = colsOf(c);
   const s = sortState[c.uuid];
-  const col = cols.find(x => x.key === s.key) || cols[2];
+  const col = cols.find(x => x.key === s.key) || { key: s.key, type: "num" };   // FINN: «order» = katalogens rekkefølge
   const hit = p => finn
     ? p.name.toLowerCase().includes(q) || p.ads.some(a => (a.title || "").toLowerCase().includes(q))
     : (p.name || "").toLowerCase().includes(q) || p.model.toLowerCase().includes(q);
@@ -595,7 +595,7 @@ function renderCategory(c) {
 
 const cats = document.getElementById("cats");
 for (const c of DATA.categories) {
-  sortState[c.uuid] = { key: "price", dir: "asc" };
+  sortState[c.uuid] = { key: isFinn(c) ? "order" : "price", dir: "asc" };
   const sec = document.createElement("section");
   sec.id = "c-" + c.uuid;
   sec.className = "card";

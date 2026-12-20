@@ -106,6 +106,7 @@ def finn_categories(con: sqlite3.Connection) -> list[dict]:
             "select uuid, label, url, last_checked from watches where source = ? order by label", (finn.SOURCE,)):
         entry = classify.catalog_for(catalog, uuid, label) or {}
         min_price = entry.get("min_price", DEFAULT_MIN_PRICE)
+        order = {m: i for i, m in enumerate(entry.get("models") or {})}   # katalogens rekkefølge = standard sortering
         start, end = con.execute("select min(ts), max(ts) from snapshots where watch_uuid = ?", (uuid,)).fetchone()
         ads: dict[str, dict] = {}   # item_id -> annonse
         for ts, item_id, model, price, title, image_url, extra in con.execute(
@@ -127,7 +128,7 @@ def finn_categories(con: sqlite3.Connection) -> list[dict]:
             items.sort(key=lambda a: a["last"], reverse=True)
             prices = [p for a in items for _, p in a["prices"]]
             products.append({
-                "model": model, "rest": model in REST, "n": len(items),
+                "model": model, "rest": model in REST, "order": order.get(model, len(order)), "n": len(items),
                 "price": items[0]["price"], "median": round(median(a["price"] for a in items)),
                 "min": min(prices), "max": max(prices),
                 "first_seen": min(a["first"] for a in items), "last_seen": items[0]["last"],
