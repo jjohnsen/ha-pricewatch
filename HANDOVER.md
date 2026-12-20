@@ -1,6 +1,6 @@
 # Handover: Pricewatch som Home Assistant-app
 
-Sist oppdatert: 2026-12-20 (v1.6.3). Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
+Sist oppdatert: 2026-12-20 (v1.7.0). Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
 
 ## Mål
 
@@ -48,6 +48,8 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
   Sjekket via Ingress: `img/483091016` gir JPEG.
 - v1.6.2/1.6.3: `POST images` fyller inn bildeadresser for annonser uten bilde (liste eller `{"urls": [...]}`).
   86 Apple TV-annonser fra 26. nov.–18. des. fikk bilde (hentet fra HTML-delen i Gmail).
+- v1.7.0 (2026-12-20): «Sjekk»-knapp og statusvelger per FINN-annonse (`POST check/<id>`, `POST ad/<id>`, tabell
+  `finn_ads`). Deployet uten backup (brukerens valg). Via Ingress: `check/482872266` ga «solgt» med pris og tilstand.
 
 **Ikke verifisert**
 - Visuell sjekk av panelet i HA-grensesnittet og HA-appen på mobil (tooltip, produktvisning og
