@@ -1,6 +1,6 @@
 # Handover: Pricewatch som Home Assistant-app
 
-Sist oppdatert: 2026-12-20 (v1.5.0). Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
+Sist oppdatert: 2026-12-20 (v1.6.0). Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
 
 ## Mål
 
@@ -10,7 +10,7 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 ## Status
 
 **Ferdig og verifisert på Home Assistant (2026-12-19)**
-- Appen er installert som `local_pricewatch` (nå v1.5.0) og kjører. Bygget med
+- Appen er installert som `local_pricewatch` (nå v1.6.0) og kjører. Bygget med
   `base-python:3.14-alpine3.24` gikk uten feil. boot: auto, ingress_panel: på (vises som **Prisoversikt**).
 - Første sync fra HA: 397 snapshots i 3 kategorier, rapport med 107 produkter.
 - Via Ingress-proxyen: `GET /` gir rapporten (med «Oppdater nå»), `GET status` gir OK, og `POST sync`
@@ -40,7 +40,10 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 - v1.5.0 (2026-12-20): FINN fase 4 (klassifisering med OpenAI, se [PLAN-FINN.md](PLAN-FINN.md)) og `POST finn`.
   Deployet med app-backup først. Katalogen ligger i `app_configs/local_pricewatch/finn.json` (Samba). 23 varsler
   (26. nov.–20. des., 187 Apple TV-annonser + 14 Lenovo) er matet inn med `POST finn`. `openai_api_key` må settes
-  i appens innstillinger før de klassifiseres. Rapporten viser ikke FINN ennå (fase 6).
+  i appens innstillinger før de klassifiseres. Nøkkelen er lagt inn, og alle 187 er klassifisert.
+- v1.5.1: kortere kolonnenavn i oversikten (Modell, Pris, Salgspris, Høy, Lav).
+- v1.6.0 (2026-12-20): FINN fase 6. FINN-søkene vises som egne kort med én rad per modell og en
+  produktvisning med prikkgraf og annonseliste. Deployet med app-backup; sjekket via Ingress (`GET /`, `status`).
 
 **Ikke verifisert**
 - Visuell sjekk av panelet i HA-grensesnittet og HA-appen på mobil (tooltip, produktvisning og
