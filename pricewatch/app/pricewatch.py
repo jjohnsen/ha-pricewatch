@@ -20,6 +20,8 @@ Bruk:
   python pricewatch.py sync --tag Philips            # hent nye snapshots til data/pricewatch.sqlite
   python pricewatch.py report --tag Philips          # lag report.html fra databasen
   python pricewatch.py prisjakt AC4221/11R1 5307      # legg inn laveste Prisjakt-pris (uten pris: vis)
+  python pricewatch.py finn import varsel.eml         # les FINN-søkevarsler (.eml, kømelding .json, tekst .txt)
+  python pricewatch.py finn list                     # FINN-watcher (lagrede søk)
 """
 
 from __future__ import annotations
@@ -38,6 +40,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
+
+import finn
 
 
 def load_dotenv(path: Path) -> None:
@@ -248,6 +252,46 @@ create table if not exists observations (
 );
 """
 
+# Skjemaendringer etter SCHEMA (versjon 0). Nummer = PRAGMA user_version etter steget.
+MIGRATIONS: dict[int, list[str]] = {
+    1: [
+        # FINN-watcher (lagrede søk) ligger i samme tabell som changedetection-watcher
+        "alter table watches add column source text not null default 'changedetection'",
+        # En FINN-mail er et snapshot. message_id hindrer at samme mail lagres to ganger.
+        "alter table snapshots add column message_id text",
+        "alter table snapshots add column hits_total integer",
+        "create unique index snapshots_message_id on snapshots (message_id)",
+        # item_id (FINN-ID) må inn i nøkkelen: flere annonser for samme modell i samme mail
+        """create table observations_v1 (
+            watch_uuid text, ts integer, model text, name text, price real, list_price real,
+            item_id text not null default '', title text, image_url text, extra text,
+            primary key (watch_uuid, ts, model, item_id)
+        )""",
+        """insert into observations_v1 (watch_uuid, ts, model, name, price, list_price)
+           select watch_uuid, ts, model, name, price, list_price from observations""",
+        "drop table observations",
+        "alter table observations_v1 rename to observations",
+    ],
+}
+SCHEMA_VERSION = max(MIGRATIONS)
+
+
+def migrate(con: sqlite3.Connection) -> None:
+    if con.execute("pragma user_version").fetchone()[0] >= SCHEMA_VERSION:
+        return
+    con.execute("begin immediate")  # les versjonen på nytt med skrivelåsen, i tilfelle en annen tråd var først
+    try:
+        version = con.execute("pragma user_version").fetchone()[0]
+        for v in sorted(MIGRATIONS):
+            if v > version:
+                for statement in MIGRATIONS[v]:
+                    con.execute(statement)
+                con.execute(f"pragma user_version = {v}")
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+
 
 # Manuelt innlagte Prisjakt-priser (laveste pris for ny modell) lagres som observations-rader med
 # denne watch_uuid. Den finnes aldri i watches-tabellen, så sync og rapportens kategorier ser dem ikke.
@@ -257,8 +301,9 @@ REF_SOURCE = "prisjakt"
 
 def db() -> sqlite3.Connection:
     data_dir().mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(data_dir() / "pricewatch.sqlite")
+    con = sqlite3.connect(data_dir() / "pricewatch.sqlite", timeout=30)
     con.executescript(SCHEMA)
+    migrate(con)
     return con
 
 
@@ -268,13 +313,13 @@ def sync(uuids: list[str], watches: dict, workers: int = 8) -> None:
         con.execute("insert or replace into tags values (?, ?)", (uuid, t.get("title")))
     # Hold gruppetilhørighet oppdatert også for watches vi ikke synker nå:
     # en watch som er flyttet ut av gruppen (eller slettet) skal forsvinne fra rapporten.
-    for (uuid,) in con.execute("select uuid from watches").fetchall():
+    for (uuid,) in con.execute("select uuid from watches where source = 'changedetection'").fetchall():
         con.execute("update watches set tags = ? where uuid = ?",
                     (json.dumps((watches.get(uuid) or {}).get("tags") or []), uuid))
     for uuid in uuids:
         w = watches.get(uuid, {})
         con.execute(
-            "insert or replace into watches values (?, ?, ?, ?, ?)",
+            "insert or replace into watches (uuid, label, url, tags, last_checked) values (?, ?, ?, ?, ?)",
             (uuid, watch_label(w), w.get("url"), json.dumps(w.get("tags") or []), w.get("last_checked")),
         )
         have = {r[0] for r in con.execute("select ts from snapshots where watch_uuid = ?", (uuid,))}
@@ -283,9 +328,11 @@ def sync(uuids: list[str], watches: dict, workers: int = 8) -> None:
             texts = list(pool.map(lambda ts: api_get(f"/watch/{uuid}/history/{ts}", as_json=False), new))
         for ts, text in zip(new, texts):
             products = parse_products(text)
-            con.execute("insert into snapshots values (?, ?, ?)", (uuid, ts, len(products)))
+            con.execute("insert into snapshots (watch_uuid, ts, n_products) values (?, ?, ?)",
+                        (uuid, ts, len(products)))
             con.executemany(
-                "insert or ignore into observations values (?, ?, ?, ?, ?, ?)",
+                "insert or ignore into observations (watch_uuid, ts, model, name, price, list_price)"
+                " values (?, ?, ?, ?, ?, ?)",
                 [(uuid, ts, p["model"], p["name"], p["price"], p["list_price"]) for p in products],
             )
         con.commit()
@@ -312,12 +359,14 @@ def add_ref_price(model: str, price: str | float, name: str | None = None, ts: i
     con = db()
     try:
         known = con.execute(
-            "select 1 from observations o join watches w on w.uuid = o.watch_uuid where o.model = ? limit 1",
+            "select 1 from observations o join watches w on w.uuid = o.watch_uuid"
+            " where o.model = ? and w.source = 'changedetection' limit 1",
             (model,)).fetchone()
         if not known:
             raise ValueError(f"Ukjent modell: {model}")
         ts = int(ts or time.time())
-        con.execute("insert or replace into observations values (?, ?, ?, ?, ?, null)",
+        con.execute("insert or replace into observations (watch_uuid, ts, model, name, price, list_price)"
+                    " values (?, ?, ?, ?, ?, null)",
                     (REF_SOURCE, ts, model, (name or "").strip() or None, value))
         con.commit()
     finally:
@@ -355,7 +404,9 @@ def build_report_data(tag: str | None) -> dict:
 
     refs = ref_prices(con)
     categories = []
-    for uuid, label, url, tags, last_checked in con.execute("select * from watches order by label"):
+    for uuid, label, url, tags, last_checked in con.execute(
+            "select uuid, label, url, tags, last_checked from watches"
+            " where source = 'changedetection' order by label"):
         if tag_uuid and tag_uuid not in json.loads(tags or "[]"):
             continue
         # Snapshots uten produkter (f.eks. feilside/meny) sier ingenting om tilgjengelighet: hopp over dem.
@@ -418,6 +469,47 @@ def write_report(tag: str | None, out: Path) -> None:
     print(f"Skrev {out} ({len(data['categories'])} kategorier, {n} produkter)")
 
 
+def _read_messages(path: Path) -> list[dict]:
+    if path.suffix.lower() == ".eml":
+        return [finn.message_from_eml(path.read_bytes())]
+    text = path.read_text(encoding="utf-8")
+    if path.suffix.lower() == ".json":
+        data = json.loads(text)
+        return data if isinstance(data, list) else [data]
+    # Bare tekstdelen: message_id blir sjekksummen av teksten, tidspunktet blir nå
+    return [{"v": 1, "from": finn.SENDER, "subject": finn.SUBJECT_PREFIX, "text": text, "images": []}]
+
+
+def finn_cli(args) -> None:
+    con = db()
+    try:
+        if args.finn_cmd == "list":
+            for uuid, label, last, mails, ads in con.execute(
+                    "select w.uuid, w.label, w.last_checked,"
+                    " (select count(*) from snapshots s where s.watch_uuid = w.uuid),"
+                    " (select count(distinct item_id) from observations o where o.watch_uuid = w.uuid)"
+                    " from watches w where w.source = ? order by w.label", (finn.SOURCE,)):
+                when = datetime.fromtimestamp(last).strftime("%Y-%m-%d %H:%M") if last else "-"
+                print(f"{uuid:22}  {label:30.30}  {mails:4d} mailer  {ads:5d} annonser  siste {when}")
+            return
+        for name in args.files:
+            for msg in _read_messages(Path(name)):
+                if not finn.is_alert(msg.get("from"), msg.get("subject")):
+                    print(f"{name}: hoppet over (ikke et FINN-søkevarsel: {msg.get('from')})")
+                    continue
+                try:
+                    alert = finn.parse_alert(msg["text"], msg.get("images") or [])
+                except finn.ParseError as e:
+                    print(f"{name}: kunne ikke leses: {e}")
+                    continue
+                new = finn.store_alert(con, msg, alert)
+                note = f", {alert['skipped']} blokker hoppet over" if alert["skipped"] else ""
+                print(f"{name}: {alert['search_name']} ({alert['search_id']}): {len(alert['ads'])} av "
+                      f"{alert['hits_total']} treff{note}{'' if new else ' (fantes fra før)'}")
+    finally:
+        con.close()
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -446,6 +538,12 @@ def main() -> None:
     pj.add_argument("--navn", help="produktnavnet på Prisjakt (valgfritt)")
     pj.add_argument("--slett", type=int, metavar="TS", help="slett innlegget med dette tidspunktet (Unix-sekunder)")
 
+    fn = sub.add_parser("finn", help="FINN-søkevarsler")
+    fsub = fn.add_subparsers(dest="finn_cmd", required=True)
+    fi = fsub.add_parser("import", help="les varsler fra .eml, kømelding (.json) eller tekstdel (.txt)")
+    fi.add_argument("files", nargs="+", metavar="FIL")
+    fsub.add_parser("list", help="vis FINN-watcher (lagrede søk)")
+
     rp = sub.add_parser("report", help="lag HTML-rapport fra lokal database")
     rp.add_argument("--tag", help="bare denne gruppen")
     rp.add_argument("-o", "--out", default="report.html")
@@ -473,6 +571,10 @@ def main() -> None:
                     print("Ingen Prisjakt-priser lagt inn for", args.model)
         except ValueError as e:
             sys.exit(str(e))
+        return
+
+    if args.cmd == "finn":
+        finn_cli(args)
         return
 
     if args.cmd == "list":
