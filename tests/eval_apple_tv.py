@@ -5,7 +5,7 @@ endringer i katalogen, instruksjonene eller modellen. Krever OPENAI_API_KEY (.en
 
     python tests/eval_apple_tv.py [--runs 2]
 
-Fasit: W4 = 4. generasjon, WE = 3. gen Wi-Fi + Ethernet, U = Uønsket 32/64 GB, E = Eldre modeller,
+Fasit: W4 = 4. generasjon, WE = 3. gen Wi-Fi + Ethernet, W3 = 3. gen Wi-Fi, U = Uønsket 1./2. gen, E = Eldre modeller,
 I = irrelevant, ? = ukjent (tittelen sier for lite).
 """
 
@@ -26,7 +26,7 @@ ADS = [
  ("483108766", "Universal fjernkontroll til Apple TV", 100, "I"),
  ("483090679", "Apple TV 4k 32GB", 1900, "U"),
  ("483134502", "Apple USB-C digital AV-multiportadapter (A2119) - HDMI og USB-A - Nypris: 999", 499, "I"),
- ("483085246", "Apple TV 4K 3. generasjon 64 GB Wi‑Fi med Siri Remote", 2300, "U"),
+ ("483085246", "Apple TV 4K 3. generasjon 64 GB Wi‑Fi med Siri Remote", 2300, "W3"),
  ("483091016", "Apple TV 4K 128 GB Wi‑Fi + Ethernet og strømtilførsel inkludert", 2600, "WE"),
  ("483080129", "Ematic Android TV 4K streamingboks med fjernkontroll", 450, "I"),
  ("483091312", "Google Chromecast med Google TV 4K Uåpnet", 1099, "I"),
@@ -56,15 +56,15 @@ ADS = [
  ("482660345", "Apple TV 4K 3. gen 128 GB Wi‑Fi + Ethernet", 1600, "WE"),
  ("482665887", "Apple TV HD 4 generasjon 32gb selges billig!!!", 1999, "E"),
  ("482675016", "Apple Tv 4K 32 GB", 1900, "U"),
- ("482685896", "Apple TV 4K 3 gen 64GB wifi selges", 2300, "U"),
+ ("482685896", "Apple TV 4K 3 gen 64GB wifi selges", 2300, "W3"),
  ("482633261", "Veggholder til Apple TV 4K (3. gen og nyere)", 199, "I"),
  ("482546533", "Apple TV", 2500, "?"),
  ("482533710", "Philips Hue Play HDMI Sync Box 4K", 800, "I"),
- ("428460309", "Apple TV 4K gen 3 RESERVERT", 2500, "U"),
+ ("428460309", "Apple TV 4K gen 3 RESERVERT", 2500, "W3"),
  ("482433347", "Holder til Apple TV 4K.", 70, "I"),
  ("482434317", "Selger en Apple TV 4K 1. generasjon (A1842) som fungerer helt som den skal.", 1800, "U"),
- ("482436056", "Apple TV 4K 3. gen 64 GB – Smart Home/HomeKit, Siri Remote og strømkabel", 2500, "U"),
- ("482438762", "Apple TV 4K (3. gen) 64 GB Wi-Fi – pent brukt", 2499, "U"),
+ ("482436056", "Apple TV 4K 3. gen 64 GB – Smart Home/HomeKit, Siri Remote og strømkabel", 2500, "W3"),
+ ("482438762", "Apple TV 4K (3. gen) 64 GB Wi-Fi – pent brukt", 2499, "W3"),
  ("482445783", "Apple TV", 2700, "?"),
  ("482452164", "Apple TV 4K 2. generasjon 32 GB (A2169)", 2200, "U"),
  ("482456897", "Apple TV 4K", 1500, "?"),
@@ -77,18 +77,18 @@ ADS = [
  ("482379052", "Apple TV 4K (3rd gen) Wi-Fi + Ethernet [128 GB]", 2500, "WE"),
  ("482270854", "Apple TV 4K 32GB A1842 - Komplett i eske!", 1850, "U"),
  ("482325091", "Apple TV 4K 64GB med Ethernet", 2699, "U"),
- ("479718774", "APPLE TV 4K 3 GENERASJON A2737 64 GB", 2899, "U"),
+ ("479718774", "APPLE TV 4K 3 GENERASJON A2737 64 GB", 2899, "W3"),
  ("482260951", "APPLE TV 4K 32GB A1842 PENT BRUKT.", 1999, "U"),
  ("482267612", "Veggfeste for Apple TV 4K 3. gen.", 99, "I"),
  ("374829816", "Holder Apple TV 4k 2022", 200, "I"),
  ("477521090", "Apple TV 4K med HDMI kabel (Gratis frakt)", 2000, "?"),
- ("482194653", "Apple TV 4K 3. generasjon – med fjernkontroll og original eske", 2000, "U"),
- ("482145946", "Apple TV 4K 3.gen 64GB A2737 - Komplett boks.", 2500, "U"),
+ ("482194653", "Apple TV 4K 3. generasjon – med fjernkontroll og original eske", 2000, "W3"),
+ ("482145946", "Apple TV 4K 3.gen 64GB A2737 - Komplett boks.", 2500, "W3"),
  ("482142736", "STORT FLYTTESALG – MØBLER, ELEKTRONIKK OG PREMIUMUTSTYR", 123, "I"),
  ("482042753", "APPLE TV 4K 64GB A1842 PENT BRUKT", 2249, "U"),
 ]
 
-CODES = ["W4", "WE", "U", "E"]  # i samme rekkefølge som modellene i katalogen
+CODES = ["W4", "WE", "W3", "U", "E"]  # i samme rekkefølge som modellene i katalogen
 
 
 def run_once(entry: dict) -> dict:
