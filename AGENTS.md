@@ -24,6 +24,7 @@ pricewatch/                     HA-appen (Docker build context)
   app/finn.py                   FINN-søkevarsler: parser og lagring
   app/classify.py               klassifisering av FINN-annonser mot katalogen (finn.json)
   app/openai_client.py          OpenAI Responses API med strict JSON-skjema (urllib)
+  app/images.py                 bildeproxy for FINN-annonser (cache i /data/images)
   app/report_template.html      rapporten; data injiseres i /*__DATA__*/null
   app/server.py                 app-server: sync-løkke + HTTP for Ingress
 tests/                          unittest: python -m unittest discover -s tests
@@ -60,7 +61,7 @@ PRICEWATCH_OPTIONS=<mappe>/options.json PRICEWATCH_DATA=<mappe> PRICEWATCH_PORT=
 `options.json` har samme nøkler som `config.yaml` (`base_url`, `api_key`, `cf_access_client_id`,
 `cf_access_client_secret`, `tag`, `interval_minutes`, `openai_api_key`, `openai_model`). Når `PRICEWATCH_OPTIONS` er satt, slipper
 serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkter: `GET /`,
-`GET status`, `GET products`, `POST sync`, `POST prisjakt`, `POST classify`, `POST finn` (varsler inn), alle relative fordi Ingress legger på et prefiks.
+`GET status`, `GET products`, `POST sync`, `POST prisjakt`, `POST classify`, `POST finn` (varsler inn), `GET img/<id>` (bildeproxy), alle relative fordi Ingress legger på et prefiks.
 
 ## Konfigurasjon
 
@@ -120,7 +121,8 @@ annonser, pris i nyeste annonse, median, lav, høy og sist sett. `irrelevant` sk
 klassifisert» ligger alltid nederst. Gyldig = pris ≥ `min_price` i katalogen (standard 10). «Tilgjengelige» gjelder
 ikke FINN. Produktvisningen (`#p/finn:<id>|<modell>`) har prikkgraf (én prikk per annonse, stiplet median siste
 30 dager) og annonseliste med bilde, lenke til finn.no, selger, sted, dato og AI-ens begrunnelse. Bildene lastes av
-nettleseren fra `https://images.finncdn.no`.
+appen via `img/<annonse-ID>` (`images.py`): første gang hentes bildet fra `images.finncdn.no` (bare adressen som er
+lagret for annonsen) og lagres i `/data/images/<ID>.jpg`. Åpnes rapporten som fil, lastes bildene rett fra FINN.
 
 Etter endringer i malen: kjør `report` og ta et skjermbilde med headless Edge
 (`msedge --headless=new --screenshot=... --window-size=1300,1500 file:///...`) og se på det. Headless Edge har

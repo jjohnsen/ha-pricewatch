@@ -279,7 +279,6 @@
   .ad .a-sub, .ad .a-why { font-size: 12px; line-height: 16px; color: var(--text-secondary); }
   .ad .a-why { font-style: italic; }
   .ad .a-price { flex: none; text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; }
-  .note { padding: 0 16px 12px; font-size: 12px; color: var(--text-secondary); }
   tr.rest td, .mrow.rest { color: var(--text-secondary); }
 
   @media (max-width: 600px) {
@@ -453,6 +452,9 @@ const isFinn = c => c.kind === "finn";
 const colsOf = c => isFinn(c) ? FCOLS : COLS;
 const REST_NAME = { ukjent: "Ukjent modell", uklassifisert: "Ikke klassifisert" };
 const finnUrl = id => `https://www.finn.no/${encodeURIComponent(id)}`;
+// I appen hentes bildene via bildeproxyen (img/<id>), som lagrer dem første gang. Som fil: rett fra FINN.
+const APP = location.protocol.startsWith("http");
+const imgSrc = a => a.image && (APP ? "img/" + encodeURIComponent(a.id) : a.image);
 
 const byId = {};
 for (const c of DATA.categories) for (const p of c.products) {
@@ -602,7 +604,7 @@ for (const c of DATA.categories) {
     const n = c.products.reduce((sum, p) => sum + p.n, 0), models = c.products.filter(p => !p.rest).length;
     sec.innerHTML =
       `<div class="card-header"><div class="heading"><h2>${esc(c.label)}</h2>` +
-      `<span class="meta" title="Prisantydninger i nye annonser fra FINN-søkevarsler, ikke salgspriser">FINN · ${n} annonser · ${models ? models + " modeller" : "uten katalog"}` +
+      `<span class="meta">FINN · ${n} annonser · ${models ? models + " modeller" : "uten katalog"}` +
       `<span class="range"> · ${fmtRange(c.start, c.end)}</span></span></div>` +
       `<a class="ha-button" href="${esc(c.url)}" target="_blank" rel="noopener" title="Åpne søket på FINN">${svgIcon(ICON.open)}<span class="label">Åpne på FINN</span></a></div>` +
       `<div class="table-wrap"></div>`;
@@ -865,7 +867,8 @@ const FINN_LEGEND = `<div class="legend"><span><i style="background:var(--series
 function finnProductHtml(p) {
   const stat = (k, v) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`;
   const ads = p.ads.map(a => {
-    const img = a.image ? `<img src="${esc(a.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="noimg"></div>`;
+    const img = a.image ? `<img src="${esc(imgSrc(a))}" alt="" loading="lazy" referrerpolicy="no-referrer" ` +
+      `onerror="this.outerHTML='<div class=&quot;noimg&quot;></div>'">` : `<div class="noimg"></div>`;
     const was = a.prices.length > 1 && a.prices[0][1] !== a.price ? ` <span class="dash" title="Første pris">(${fmtShort(a.prices[0][1])})</span>` : "";
     return `<div class="ad">${img}<div class="a-main">` +
       `<a class="a-title" href="${finnUrl(a.id)}" target="_blank" rel="noopener">${esc(a.title)}</a>` +
@@ -879,7 +882,7 @@ function finnProductHtml(p) {
     `<section class="card"><div class="stats">` +
       stat("Annonser", p.n) + stat("Pris (nyeste)", fmtShort(p.price)) + stat("Median", fmtShort(p.median)) +
       stat("Lav", fmtShort(p.min)) + stat("Høy", fmtShort(p.max)) + stat("Sist sett", fmtDate(p.last_seen)) +
-    `</div><div class="note">Prisantydninger i nye annonser, ikke salgspriser.</div></section>` +
+    `</div></section>` +
     `<section class="card"><div class="chart-box"><div class="chart-slot"></div>${FINN_LEGEND}</div></section>` +
     `<section class="card"><div class="card-header"><div class="heading"><h2>Annonser</h2><span class="meta">nyeste først</span></div>` +
     `<a class="ha-button" href="${esc(p.cat.url)}" target="_blank" rel="noopener" title="Åpne søket på FINN">${svgIcon(ICON.open)}<span class="label">Åpne på FINN</span></a></div>` +

@@ -181,6 +181,27 @@ class StoreTest(DbTestCase):
             prisjakt.add_ref_price("482056094", 100)
 
 
+class ImageProxyTest(DbTestCase):
+    def test_fetch_once_and_only_known_ads(self):
+        import images
+        con = self.db()
+        text = fixture("finn_alert_dealer.txt").replace("482042753", "482963527")
+        msg = {"from": finn.SENDER, "subject": "Nye annonser: x", "date": "2026-12-01T03:05:50Z", "message_id": "<i@finn.no>",
+               "text": text, "images": finn.image_urls(fixture("finn_alert_images.html"))}
+        finn.store_alert(con, msg, finn.parse_alert(text, msg["images"]))
+        calls = []
+        fetch = lambda url: calls.append(url) or b"\xff\xd8jpeg"
+        path = images.image_path("482963527", fetch=fetch)
+        self.assertEqual(path.read_bytes(), b"\xff\xd8jpeg")
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0].startswith("https://images.finncdn.no/"))   # http i mailen hentes over https
+        self.assertEqual(images.image_path("482963527", fetch=fetch), path)
+        self.assertEqual(len(calls), 1)                                       # andre gang: fra disk
+        self.assertIsNone(images.image_path("482056094", fetch=fetch))         # annonsen har ikke bilde
+        self.assertIsNone(images.image_path("../etc/passwd", fetch=fetch))
+        self.assertEqual(len(calls), 1)
+
+
 class MigrationTest(DbTestCase):
     def test_v0_to_v1(self):
         path = Path(self.tmp.name) / "pricewatch.sqlite"

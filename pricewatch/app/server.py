@@ -7,6 +7,7 @@ Endepunkter (relative, så de virker bak Ingress-prefikset):
   GET  /        rapporten (eller en venteside før første sync er ferdig)
   GET  status   JSON med tidspunkt og feil fra siste kjøring
   GET  products JSON-liste med produktene i rapporten (modell, navn, status, priser, siste Prisjakt-pris)
+  GET  img/<id> bildet til en FINN-annonse, hentet og lagret i /data/images første gang
   POST sync     start en sync nå
   POST prisjakt JSON {model, price, name?} lagrer laveste Prisjakt-pris, eller {model, delete: ts}
                 sletter et innlegg. Rapporten skrives på nytt.
@@ -21,6 +22,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,6 +31,7 @@ from pathlib import Path
 import changedetection
 import classify
 import finn
+import images
 import openai_client
 import prisjakt
 import report
@@ -126,10 +129,10 @@ WAITING = """<!DOCTYPE html><html lang="nb"><head><meta charset="utf-8"><meta ht
 
 
 class Handler(BaseHTTPRequestHandler):
-    def _send(self, code: int, body: bytes, ctype: str) -> None:
+    def _send(self, code: int, body: bytes, ctype: str, cache: str = "no-store") -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -163,6 +166,16 @@ class Handler(BaseHTTPRequestHandler):
                                  "state": pr["state"], "price": pr["price"], "list_price": pr["list_price"],
                                  "prisjakt": ref[1] if ref else None, "prisjakt_ts": ref[0] if ref else None})
             self._send(200, json.dumps(rows, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif m := re.search(r"(?:^|/)img/(\d+)$", path):
+            try:
+                img = images.image_path(m.group(1))
+            except Exception as e:   # FINN svarte ikke, eller ikke et bilde: prøv igjen neste gang
+                log.warning("Bilde %s: %s", m.group(1), e)
+                img = None
+            if img:
+                self._send(200, img.read_bytes(), "image/jpeg", "private, max-age=31536000, immutable")
+            else:
+                self._send(404, b"", "text/plain")
         elif REPORT.exists():
             self._send(200, REPORT.read_bytes(), "text/html; charset=utf-8")
         else:
