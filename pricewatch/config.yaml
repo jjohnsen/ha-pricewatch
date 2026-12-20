@@ -1,5 +1,5 @@
 name: "Pricewatch"
-version: "1.6.2"
+version: "1.6.3"
 slug: "pricewatch"
 description: "Prishistorikk fra changedetection.io som sorterbare tabeller per kategori"
 arch:

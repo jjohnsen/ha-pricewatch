@@ -13,7 +13,8 @@ Endepunkter (relative, så de virker bak Ingress-prefikset):
                 sletter et innlegg. Rapporten skrives på nytt.
   POST finn     JSON med ett FINN-varsel eller en liste (samme format som kømeldingene, se finn.py). Lagrer,
                 klassifiserer og skriver rapporten på nytt. Svarer med resultat per varsel.
-  POST images   JSON-liste med bildeadresser (images.finncdn.no/.../item/<id>/...) for annonser uten bilde.
+  POST images   JSON-liste med bildeadresser (images.finncdn.no/.../item/<id>/...) for annonser uten bilde,
+                eller {"urls": [...]}.
   POST classify JSON {all?, watch?} klassifiserer FINN-annonser som venter. all: hele historikken på nytt
                 (etter endret katalog). watch: bare dette søket (søkets ID).
 """
@@ -256,6 +257,8 @@ class Handler(BaseHTTPRequestHandler):
     def _images(self) -> None:
         try:
             urls = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"[]")
+            if isinstance(urls, dict):   # {"urls": [...]} (enkelte klienter kan ikke sende en liste med tekster)
+                urls = urls.get("urls") or []
         except ValueError as e:
             return self._send(400, json.dumps({"error": f"Ugyldig JSON: {e}"}).encode(), "application/json")
         with lock:
