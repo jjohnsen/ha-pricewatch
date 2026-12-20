@@ -1,6 +1,6 @@
 # Handover: Pricewatch som Home Assistant-app
 
-Sist oppdatert: 2026-12-20 (v1.7.0). Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
+Sist oppdatert: 2026-12-20 (v1.7.0, katalog med 2. gen). Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
 
 ## Mål
 
@@ -17,7 +17,8 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
   gir 202 og fullført sync. IP-sjekken mot 172.30.32.2 stemmer.
 - Options er satt fra `.env` (Cloudflare-adressen brukes; intern adresse er ikke vurdert ennå).
 - Samba share (`core_samba`) ble startet for å kopiere koden. Den sto stoppet før (boot manual).
-  Brukeren vil ha den på inntil videre.
+  Brukeren vil ha den på inntil videre (startet igjen 2026-12-20 etter at den var stoppet). Windows må være logget
+  inn på sharen (`net use \\192.168.1.76\app_configs /user:homeassistant`, brukeren skriver passordet selv).
 - v1.1.0: HA-native design. Rapporten leser temavariablene til HA fra
   foreldrevinduet (Ingress har samme opprinnelse) og følger lys/mørk modus og primærfarge. Elementene er
   bygget som ha-card, ha-data-table, søkefelt, ha-switch og chips, med MDI-ikoner. Verktøylinjen skjules under 870px,
@@ -50,6 +51,10 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
   86 Apple TV-annonser fra 26. nov.–18. des. fikk bilde (hentet fra HTML-delen i Gmail).
 - v1.7.0 (2026-12-20): «Sjekk»-knapp og statusvelger per FINN-annonse (`POST check/<id>`, `POST ad/<id>`, tabell
   `finn_ads`). Deployet uten backup (brukerens valg). Via Ingress: `check/482872266` ga «solgt» med pris og tilstand.
+- Katalog (2026-12-20, `d460414`): Apple TV 4K (2. generasjon) er egen ønsket modell; den uønskede gruppen heter
+  «Uønsket: 1. generasjon og eldre», og titler med bare 32/64 GB uten generasjon blir ukjent. Evalueringen: 63 av 63
+  i 2 runder. Kopiert til `app_configs/local_pricewatch/finn.json` og klassifisert på nytt (`POST classify`
+  `{"all": true}`, 187 annonser). Annonser per modell i rapporten: 2 4. gen, 8 3. gen Wi-Fi + Ethernet, 10 3. gen Wi-Fi, 3 2. gen, 15 uønsket, 12 ukjent.
 
 **Ikke verifisert**
 - Visuell sjekk av panelet i HA-grensesnittet og HA-appen på mobil (tooltip, produktvisning og
@@ -64,8 +69,7 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 ## Neste steg
 
 1. Brukeren sjekker panelet i HA-grensesnittet, også på mobil.
-2. Spør om Samba skal stoppes igjen (den var stoppet før vi startet den).
-3. Eventuelt: intern adresse til changedetection (slipper Cloudflare), watchdog, ikon/logo
+2. Eventuelt: intern adresse til changedetection (slipper Cloudflare), watchdog, ikon/logo
    (`icon.png`/`logo.png` i `pricewatch/`).
 
 ## Mulige forbedringer (ikke bestilt)
