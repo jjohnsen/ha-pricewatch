@@ -270,7 +270,21 @@
   .delta.up { color: var(--error-color); }
   .delta.down { color: var(--good); }
 
+  /* FINN: annonseliste i produktvisningen */
+  .ad { display: flex; gap: 12px; align-items: center; padding: 8px 16px; border-top: 1px solid var(--grid); }
+  .ad img, .ad .noimg { flex: none; width: 72px; height: 54px; border-radius: 6px; object-fit: cover; background: var(--chip-bg); }
+  .ad .a-main { flex: 1; min-width: 0; }
+  .ad .a-title { color: var(--primary-color); text-decoration: none; }
+  .ad .a-title:hover { text-decoration: underline; }
+  .ad .a-sub, .ad .a-why { font-size: 12px; line-height: 16px; color: var(--text-secondary); }
+  .ad .a-why { font-style: italic; }
+  .ad .a-price { flex: none; text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; }
+  .note { padding: 0 16px 12px; font-size: 12px; color: var(--text-secondary); }
+  tr.rest td, .mrow.rest { color: var(--text-secondary); }
+
   @media (max-width: 600px) {
+    .ad { padding: 8px 12px; }
+    .ad img, .ad .noimg { width: 56px; height: 42px; }
     main { padding: 8px 8px 32px; }
     .mobile-only { display: inline-flex; }
     .filters { gap: 8px; margin-bottom: 8px; }
@@ -425,11 +439,30 @@ const COLS = [
   { key: "min", label: "Lav", type: "num", title: "Laveste observerte pris" },
 ];
 
+// FINN-søk: én rad per modell. Prisene er prisantydninger i nye annonser.
+const FCOLS = [
+  { key: "name", label: "Modell", type: "text" },
+  { key: "n", label: "Annonser", type: "num", title: "Antall annonser med pris" },
+  { key: "price", label: "Pris", type: "num", title: "Prisantydning i nyeste annonse" },
+  { key: "median", label: "Median", type: "num", title: "Median av prisantydningene" },
+  { key: "min", label: "Lav", type: "num", title: "Laveste prisantydning" },
+  { key: "max", label: "Høy", type: "num", title: "Høyeste prisantydning" },
+  { key: "last_seen", label: "Sist sett", type: "num", title: "Nyeste annonse" },
+];
+const isFinn = c => c.kind === "finn";
+const colsOf = c => isFinn(c) ? FCOLS : COLS;
+const REST_NAME = { ukjent: "Ukjent modell", uklassifisert: "Ikke klassifisert" };
+const finnUrl = id => `https://www.finn.no/${encodeURIComponent(id)}`;
+
 const byId = {};
 for (const c of DATA.categories) for (const p of c.products) {
-  p.discount = discountOf(p.price, p.list_price);
-  p.refLast = p.ref && p.ref.length ? p.ref[p.ref.length - 1] : null;
-  p.ref_price = p.refLast ? p.refLast[1] : null;
+  if (isFinn(c)) {
+    p.name = REST_NAME[p.model] || p.model;
+  } else {
+    p.discount = discountOf(p.price, p.list_price);
+    p.refLast = p.ref && p.ref.length ? p.ref[p.ref.length - 1] : null;
+    p.ref_price = p.refLast ? p.refLast[1] : null;
+  }
   p.cat = c;
   p.id = c.uuid + "|" + p.model;
   byId[p.id] = p;
@@ -479,6 +512,22 @@ const markFilters = () => searchBtn.classList.toggle("active", !!qEl.value.trim(
 // ------------------------------------------------------------ tabeller og kompakt liste
 const sortState = {};   // uuid -> {key, dir}
 
+function finnCellHtml(p, col) {
+  const v = p[col.key];
+  if (col.key === "name") return esc(v);
+  if (col.key === "n") return v;
+  if (col.key === "last_seen") return fmtDate(v);
+  return fmtShort(v);
+}
+
+function finnMobileRow(p) {
+  return `<div class="mrow${p.rest ? " rest" : ""}" data-id="${esc(p.id)}" role="link" tabindex="0">` +
+    `<div class="m-main"><div class="m-name">${esc(p.name)}</div>` +
+    `<div class="m-sub">${p.n} annonser · sist ${fmtNumDate(p.last_seen)}</div></div>` +
+    `<div class="m-price"><div class="m-now">${fmtShort(p.price)}</div>` +
+    `<div class="m-list" title="Median">median ${fmtShort(p.median)}</div></div>` + svgIcon(ICON.chevron) + `</div>`;
+}
+
 function cellHtml(p, col) {
   const v = p[col.key];
   if (col.key === "name") return esc(v) + (BADGE[p.state] ? `<span class="badge">${BADGE[p.state]}</span>` : "");
@@ -507,52 +556,65 @@ function mobileRow(p) {
 
 function renderCategory(c) {
   const q = qEl.value.trim().toLowerCase();
-  const onlyAvail = availEl.checked;
+  const onlyAvail = availEl.checked, finn = isFinn(c), cols = colsOf(c);
   const s = sortState[c.uuid];
-  const col = COLS.find(x => x.key === s.key);
-  let rows = c.products.filter(p =>
-    (!q || (p.name || "").toLowerCase().includes(q) || p.model.toLowerCase().includes(q)) &&
-    (!onlyAvail || p.state === "a"));
+  const col = cols.find(x => x.key === s.key) || cols[2];
+  const hit = p => finn
+    ? p.name.toLowerCase().includes(q) || p.ads.some(a => (a.title || "").toLowerCase().includes(q))
+    : (p.name || "").toLowerCase().includes(q) || p.model.toLowerCase().includes(q);
+  let rows = c.products.filter(p => (!q || hit(p)) && (finn || !onlyAvail || p.state === "a"));
   rows.sort((a, b) => {
-    const va = a[s.key], vb = b[s.key];
+    if (finn && a.rest !== b.rest) return a.rest ? 1 : -1;   // ukjent og ikke klassifisert alltid nederst
+    const va = a[col.key], vb = b[col.key];
     if (va == null && vb == null) return 0;
     if (va == null) return 1;            // tomme verdier alltid nederst
     if (vb == null) return -1;
     const r = col.type === "num" ? va - vb : String(va).localeCompare(String(vb), "nb");
     return s.dir === "asc" ? r : -r;
   });
-  const head = COLS.map(col => {
+  const head = cols.map(col => {
     const sorted = s.key === col.key;
     const aria = sorted ? ` aria-sort="${s.dir === "asc" ? "ascending" : "descending"}"` : "";
     const arrow = svgIcon(sorted && s.dir === "desc" ? ICON.down : ICON.up, "arrow");
     return `<th class="${col.type === "num" ? "num" : ""}"${aria}${col.title ? ` title="${esc(col.title)}"` : ""}>` +
            `<button data-cat="${c.uuid}" data-key="${col.key}">${col.label}${arrow}</button></th>`;
   }).join("");
+  const cell = finn ? finnCellHtml : cellHtml;
   const body = rows.map(p =>
-    `<tr data-id="${esc(p.id)}" class="${p.state !== "a" ? "gone" : ""}" tabindex="0">` +
-    COLS.map(col => `<td class="${col.key === "name" ? "name" : col.type === "num" ? "num" : ""}">${cellHtml(p, col)}</td>`).join("") +
+    `<tr data-id="${esc(p.id)}" class="${finn ? (p.rest ? "rest" : "") : p.state !== "a" ? "gone" : ""}" tabindex="0">` +
+    cols.map(col => `<td class="${col.key === "name" ? "name" : col.type === "num" ? "num" : ""}">${cell(p, col)}</td>`).join("") +
     `</tr>`).join("");
   const el = document.getElementById("c-" + c.uuid);
   el.querySelector(".table-wrap").innerHTML = rows.length
     ? `<table class="products"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>` +
-      `<div class="mlist">${rows.map(mobileRow).join("")}</div>`
+      `<div class="mlist">${rows.map(finn ? finnMobileRow : mobileRow).join("")}</div>`
     : `<div class="empty">Ingen produkter matcher.</div>`;
 }
 
 const cats = document.getElementById("cats");
 for (const c of DATA.categories) {
   sortState[c.uuid] = { key: "price", dir: "asc" };
-  const avail = c.products.filter(p => p.state === "a").length;
   const sec = document.createElement("section");
   sec.id = "c-" + c.uuid;
   sec.className = "card";
+  cats.appendChild(sec);
+  if (isFinn(c)) {
+    const n = c.products.reduce((sum, p) => sum + p.n, 0), models = c.products.filter(p => !p.rest).length;
+    sec.innerHTML =
+      `<div class="card-header"><div class="heading"><h2>${esc(c.label)}</h2>` +
+      `<span class="meta" title="Prisantydninger i nye annonser fra FINN-søkevarsler, ikke salgspriser">FINN · ${n} annonser · ${models ? models + " modeller" : "uten katalog"}` +
+      `<span class="range"> · ${fmtRange(c.start, c.end)}</span></span></div>` +
+      `<a class="ha-button" href="${esc(c.url)}" target="_blank" rel="noopener" title="Åpne søket på FINN">${svgIcon(ICON.open)}<span class="label">Åpne på FINN</span></a></div>` +
+      `<div class="table-wrap"></div>`;
+    continue;
+  }
+  const avail = c.products.filter(p => p.state === "a").length;
   sec.innerHTML =
     `<div class="card-header"><div class="heading"><h2>${esc(c.label)}</h2>` +
     `<span class="meta" title="Data fra ${fmtDate(c.start)} til ${fmtDate(c.end)}">${avail} ute nå · ${c.products.length} totalt` +
     `<span class="range"> · ${fmtRange(c.start, c.end)}</span></span></div>` +
     `<a class="ha-button" href="${esc(c.url)}" target="_blank" rel="noopener" title="Åpne kategorien hos Philips">${svgIcon(ICON.open)}<span class="label">Åpne hos Philips</span></a></div>` +
     `<div class="table-wrap"></div>`;
-  cats.appendChild(sec);
 }
 const renderAll = () => DATA.categories.forEach(renderCategory);
 renderAll();
@@ -568,7 +630,7 @@ cats.addEventListener("click", e => {
   const b = e.target.closest("th button");
   if (b) {
     const s = sortState[b.dataset.cat];
-    const col = COLS.find(x => x.key === b.dataset.key);
+    const col = colsOf(DATA.categories.find(c => c.uuid === b.dataset.cat)).find(x => x.key === b.dataset.key);
     if (s.key === col.key) s.dir = s.dir === "asc" ? "desc" : "asc";
     else { s.key = col.key; s.dir = "asc"; }
     renderCategory(DATA.categories.find(c => c.uuid === b.dataset.cat));
@@ -714,7 +776,7 @@ cats.addEventListener("mouseover", e => {
   if (!canHover.matches) return;
   const tr = e.target.closest("tbody tr");
   const p = tr && byId[tr.dataset.id];
-  if (!p) return;
+  if (!p || isFinn(p.cat)) return;
   tip.innerHTML = tipHtml(p);
   tip.style.display = "block";
   place(e);
@@ -772,6 +834,58 @@ function productHtml(p) {
     `<th class="num disc">Rabatt</th><th>Status</th></tr></thead><tbody>${changes}</tbody></table></div></section>`;
 }
 
+// Graf for FINN: én prikk per annonse (prisantydning), og løpende median over de siste 30 dagene
+function finnChartSvg(p, W, H) {
+  const pts = p.ads.flatMap(a => a.prices.map(([t, v]) => ({ t, v, a }))).sort((x, y) => x.t - y.t);
+  const t0 = p.cat.start, t1 = Math.max(p.cat.end, t0 + 1);
+  let lo = Math.min(...pts.map(q => q.v)), hi = Math.max(...pts.map(q => q.v));
+  const pad = (hi - lo) * 0.12 || hi * 0.1;
+  lo = Math.max(0, lo - pad); hi += pad;
+  const ticks = niceTicks(lo, hi, H < 170 ? 3 : 4);
+  lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
+  const plotB = H - 26;
+  const x = t => M.l + (t - t0) / (t1 - t0) * (W - M.l - M.r), y = v => plotB - (v - lo) / (hi - lo) * (plotB - M.t);
+  let grid = "";
+  for (const v of ticks) grid += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/>` +
+    `<text x="${M.l - 6}" y="${y(v) + 4}" text-anchor="end">${nok.format(v).replace(/,00$/, "")}</text>`;
+  const med = pts.map(q => {
+    const w = pts.filter(o => o.t <= q.t && o.t > q.t - 30 * 86400).map(o => o.v).sort((a, b) => a - b);
+    const m = w.length % 2 ? w[(w.length - 1) / 2] : (w[w.length / 2 - 1] + w[w.length / 2]) / 2;
+    return `${x(q.t).toFixed(1)},${y(m).toFixed(1)}`;
+  });
+  const dots = pts.map(q => `<circle cx="${x(q.t).toFixed(1)}" cy="${y(q.v).toFixed(1)}" r="4" fill="var(--series-1)" fill-opacity=".75">` +
+    `<title>${fmtDate(q.t)}: ${fmtShort(q.v)} – ${esc(q.a.title)}</title></circle>`).join("");
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}">${grid}` +
+    (med.length > 1 ? `<polyline points="${med.join(" ")}" fill="none" stroke="var(--text-secondary)" stroke-width="1.5" stroke-dasharray="4 3"/>` : "") +
+    dots + `<text x="${M.l}" y="${H - 6}">${fmtDate(t0)}</text><text x="${W - M.r}" y="${H - 6}" text-anchor="end">${fmtDate(t1)}</text></svg>`;
+}
+const FINN_LEGEND = `<div class="legend"><span><i style="background:var(--series-1);border-radius:50%;width:8px"></i>Annonse</span>` +
+  `<span><i style="border-top:2px dashed var(--text-secondary);height:0;background:none"></i>Median siste 30 dager</span></div>`;
+
+function finnProductHtml(p) {
+  const stat = (k, v) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+  const ads = p.ads.map(a => {
+    const img = a.image ? `<img src="${esc(a.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="noimg"></div>`;
+    const was = a.prices.length > 1 && a.prices[0][1] !== a.price ? ` <span class="dash" title="Første pris">(${fmtShort(a.prices[0][1])})</span>` : "";
+    return `<div class="ad">${img}<div class="a-main">` +
+      `<a class="a-title" href="${finnUrl(a.id)}" target="_blank" rel="noopener">${esc(a.title)}</a>` +
+      (a.reserved ? `<span class="badge">Reservert</span>` : "") +
+      `<div class="a-sub">${esc(a.seller)} · ${esc(a.location)} · ${fmtDate(a.first)}</div>` +
+      (a.reason ? `<div class="a-why">${esc(a.reason)}</div>` : "") +
+      `</div><div class="a-price">${fmtShort(a.price)}${was}</div></div>`;
+  }).join("");
+  return `<div class="p-top"><button class="icon-button" id="back" type="button" aria-label="Tilbake" title="Tilbake">${svgIcon(ICON.back)}</button>` +
+    `<div><h1>${esc(p.name)}</h1><div class="t-sub">${esc(p.cat.label)} · FINN</div></div></div>` +
+    `<section class="card"><div class="stats">` +
+      stat("Annonser", p.n) + stat("Pris (nyeste)", fmtShort(p.price)) + stat("Median", fmtShort(p.median)) +
+      stat("Lav", fmtShort(p.min)) + stat("Høy", fmtShort(p.max)) + stat("Sist sett", fmtDate(p.last_seen)) +
+    `</div><div class="note">Prisantydninger i nye annonser, ikke salgspriser.</div></section>` +
+    `<section class="card"><div class="chart-box"><div class="chart-slot"></div>${FINN_LEGEND}</div></section>` +
+    `<section class="card"><div class="card-header"><div class="heading"><h2>Annonser</h2><span class="meta">nyeste først</span></div>` +
+    `<a class="ha-button" href="${esc(p.cat.url)}" target="_blank" rel="noopener" title="Åpne søket på FINN">${svgIcon(ICON.open)}<span class="label">Åpne på FINN</span></a></div>` +
+    `${ads}</section>`;
+}
+
 function refCard(p) {
   const r = p.refLast;
   let now = `<div class="ref-now"><div class="k">Ingen pris lagt inn ennå.</div></div>`;
@@ -827,7 +941,7 @@ function drawProductChart() {
   const slot = productView.querySelector(".chart-slot");
   if (!slot || !current) return;
   const w = Math.max(300, Math.min(1100, Math.round(slot.clientWidth)));
-  slot.innerHTML = chartSvg(current, w, w < 500 ? 200 : 260);
+  slot.innerHTML = (isFinn(current.cat) ? finnChartSvg : chartSvg)(current, w, w < 500 ? 200 : 260);
 }
 
 function route() {
@@ -837,7 +951,7 @@ function route() {
   if (p) {
     current = p;
     listView.hidden = true; productView.hidden = false;
-    productView.innerHTML = productHtml(p);
+    productView.innerHTML = (isFinn(p.cat) ? finnProductHtml : productHtml)(p);
     productView.querySelector("#back").addEventListener("click", goBack);
     drawProductChart();
     scrollTo(0, 0);
@@ -864,6 +978,7 @@ function crosshair(e) {
   if (!xh) return;
   if (!svg || !e.target.classList.contains("hit")) { xh.style.display = "none"; label.textContent = ""; return; }
   const p = byId[svg.dataset.id];
+  if (!p || isFinn(p.cat)) return;
   const g = chartGeom(p, +svg.dataset.w, +svg.dataset.h);
   const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
   const loc = pt.matrixTransform(svg.getScreenCTM().inverse());

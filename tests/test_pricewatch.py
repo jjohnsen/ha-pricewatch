@@ -70,10 +70,11 @@ class ReportDataTest(DbTestCase):
 
     def products(self, tag=None) -> dict:
         data = report.build_report_data(tag)
-        return {p["model"]: p for c in data["categories"] for p in c["products"]}
+        return {p["model"]: p for c in data["categories"] if c.get("kind") != "finn" for p in c["products"]}
 
     def test_categories(self):
-        [cat] = report.build_report_data(None)["categories"]
+        cat, finn_cat = report.build_report_data(None)["categories"]   # FINN-søkene kommer etter Philips
+        self.assertEqual((finn_cat["kind"], finn_cat["label"]), ("finn", "apple tv"))
         self.assertEqual((cat["uuid"], cat["label"], cat["start"], cat["end"]), ("w1", "Luftrensere", 100, 400))
 
     def test_products(self):

@@ -155,6 +155,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path.endswith("products"):
             rows = []
             for c in report.build_report_data(OPTS["tag"])["categories"]:
+                if c.get("kind") == "finn":
+                    continue   # Philips-produktene; FINN-søkene ligger i GET status
                 for pr in c["products"]:
                     ref = pr["ref"][-1] if pr["ref"] else None
                     rows.append({"model": pr["model"], "name": pr["name"], "category": c["label"],

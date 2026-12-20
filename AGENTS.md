@@ -115,8 +115,16 @@ bruker HAs CSS-variabler. `syncTheme()` kopierer temaet fra foreldrevinduet når
 Utenfor HA brukes HAs standardfarger med lys og mørk modus etter systemet. Pass på at config.yaml lagres uten BOM
 (PowerShell 5.1 `Set-Content -Encoding utf8` legger til BOM).
 
+FINN-søk (`kind: "finn"` i dataene) vises etter Philips-kategoriene, uansett tag, med én rad per modell: antall
+annonser, pris i nyeste annonse, median, lav, høy og sist sett. `irrelevant` skjules; «Ukjent modell» og «Ikke
+klassifisert» ligger alltid nederst. Gyldig = pris ≥ `min_price` i katalogen (standard 10). «Tilgjengelige» gjelder
+ikke FINN. Produktvisningen (`#p/finn:<id>|<modell>`) har prikkgraf (én prikk per annonse, stiplet median siste
+30 dager) og annonseliste med bilde, lenke til finn.no, selger, sted, dato og AI-ens begrunnelse. Bildene lastes av
+nettleseren fra `https://images.finncdn.no`.
+
 Etter endringer i malen: kjør `report` og ta et skjermbilde med headless Edge
-(`msedge --headless=new --screenshot=... --window-size=1300,1500 file:///...`) og se på det.
+(`msedge --headless=new --screenshot=... --window-size=1300,1500 file:///...`) og se på det. Headless Edge har
+en minste vindusbredde på rundt 500 px: test mobil (375 px) med rapporten i en `<iframe width="375">`.
 
 ## Home Assistant
 

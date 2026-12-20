@@ -175,8 +175,8 @@ class StoreTest(DbTestCase):
         con = self.db()
         self.store(con, self.msg(fixture("finn_alert_dealer.txt")))
         con.close()
-        data = report.build_report_data(None)  # FINN vises ikke i rapporten ennå
-        self.assertEqual(data["categories"], [])
+        data = report.build_report_data(None)  # FINN-søket blir en egen kategori (kind finn), ikke en Philips-kategori
+        self.assertEqual([c.get("kind") for c in data["categories"]], ["finn"])
         with self.assertRaises(ValueError):  # FINN-ID-er er ikke modeller for Prisjakt
             prisjakt.add_ref_price("482056094", 100)
 

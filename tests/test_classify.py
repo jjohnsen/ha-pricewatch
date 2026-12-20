@@ -10,6 +10,7 @@ from test_finn import DbTestCase, fixture  # legger også app-mappen til sys.pat
 import classify  # noqa: E402
 import finn  # noqa: E402
 import openai_client  # noqa: E402
+import report  # noqa: E402
 from config import PricewatchError  # noqa: E402
 
 CATALOG = {"22222222": {"description": "Apple TV-bokser.", "models": {
@@ -106,6 +107,30 @@ class ClassifyTest(DbTestCase):
         self.assertEqual(ai.calls, [])
         classify.classify(self.con, watch="22222222", respond=ai)
         self.assertEqual(len(ai.calls), 1)
+
+
+class FinnReportTest(ClassifyTest):
+    def test_rows_per_model(self):
+        self.write_catalog({"22222222": {**CATALOG["22222222"], "min_price": 2000}})
+        classify.classify(self.con, respond=FakeAI({
+            "482042753": "Apple TV 4K 1. gen",     # 2 249 kr
+            "482089904": "Apple TV 4K 1. gen",     # 3 000 kr
+            "482056094": "irrelevant",            # 17 990 kr, skjules
+            "482037813": "ukjent"}))
+        # Samme annonse kommer igjen med lavere pris dagen etter
+        self.store("<b@finn.no>", fixture("finn_alert_dealer.txt").replace("2 249 kr", "2 099 kr"), "2026-12-02T03:05:50Z")
+        self.con.commit()
+        [cat] = report.finn_categories(self.con)
+        rows = {p["model"]: p for p in cat["products"]}
+        self.assertNotIn("irrelevant", rows)
+        gen1 = rows["Apple TV 4K 1. gen"]
+        self.assertEqual((gen1["n"], gen1["price"], gen1["min"], gen1["max"], gen1["rest"]), (2, 2099, 2099, 3000, False))
+        self.assertEqual(gen1["median"], round((2099 + 3000) / 2))
+        ad = next(a for a in gen1["ads"] if a["id"] == "482042753")
+        self.assertEqual((ad["prices"][0][1], ad["price"], ad["reason"]), (2249, 2099, "fordi"))
+        self.assertTrue(rows["ukjent"]["rest"])
+        # Under min_price (2000): annonsene teller ikke med
+        self.assertTrue(all(p["min"] >= 2000 for p in cat["products"]))
 
 
 class OpenAIClientTest(unittest.TestCase):

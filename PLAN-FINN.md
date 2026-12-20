@@ -11,6 +11,7 @@ Apple TV-katalogen (`finn.example.json`) har fire klasser: 4. gen, 3. gen Wi-Fi 
 generasjon), «Uønsket: Apple TV 4K 32/64 GB» og eldre modeller. AI-en gir en kort begrunnelse (`extra.reason`).
 `tests/eval_apple_tv.py`: 63 av 63 riktige på ekte titler fra desember, uten bilder. Bilder brukes ikke foreløpig;
 de løste bare noen få av annonsene som blir `ukjent`.
+Fase 6 (rapport) er ferdig og sjekket med skjermbilde (1300 og 375 px), men ikke deployet. Fase 5 tas etter fase 6.
 Til fase 5 er på plass, mates appen for hånd: `POST finn` tar imot ett varsel eller en liste i kømeldingsformatet.
 `data/finn-mails/desember.json` (gitignored) har varslene fra Gmail 26. nov.–20. des. med `message_id = gmail:<id>`.
 Når fase 5 leser de samme mailene med ekte Message-ID, må disse radene slettes først, ellers blir de dobbelt.

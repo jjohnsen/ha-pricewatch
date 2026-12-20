@@ -1,13 +1,19 @@
-"""Rapportdata fra databasen og HTML-rapporten (report_template.html med dataene injisert)."""
+"""Rapportdata fra databasen og HTML-rapporten (report_template.html med dataene injisert).
+
+Kategoriene er Philips-watcher (changedetection, filtreres på tag) og FINN-søk (kind = "finn", alltid med).
+"""
 
 from __future__ import annotations
 
 import json
-from contextlib import closing
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
+from statistics import median
 
+import classify
+import finn
 from config import PricewatchError
 from prisjakt import ref_prices
 from store import db
@@ -80,7 +86,59 @@ def build_report_data(tag: str | None) -> dict:
                 "start": snaps[0], "end": max(last_checked or 0, snaps[-1]),
                 "products": products,
             })
+        categories += finn_categories(con)
     return {"generated": int(datetime.now(tz=timezone.utc).timestamp()), "categories": categories}
+
+
+REST = (classify.UNKNOWN, finn.UNCLASSIFIED)   # vises som egne rader nederst
+DEFAULT_MIN_PRICE = 10
+
+
+def finn_categories(con: sqlite3.Connection) -> list[dict]:
+    """Én kategori per FINN-søk, med én rad per modell. Prisene er prisantydninger i nye annonser.
+
+    Gyldig observasjon: har pris og price >= min_price (katalogen, standard 10). Annonser klassifisert som
+    irrelevant er utelatt. Hver modell har annonsene sine (nyeste først) med pris, selger, sted og bilde.
+    """
+    catalog = classify.load_catalog()
+    out = []
+    for uuid, label, url, last_checked in con.execute(
+            "select uuid, label, url, last_checked from watches where source = ? order by label", (finn.SOURCE,)):
+        entry = classify.catalog_for(catalog, uuid, label) or {}
+        min_price = entry.get("min_price", DEFAULT_MIN_PRICE)
+        start, end = con.execute("select min(ts), max(ts) from snapshots where watch_uuid = ?", (uuid,)).fetchone()
+        ads: dict[str, dict] = {}   # item_id -> annonse
+        for ts, item_id, model, price, title, image_url, extra in con.execute(
+                "select ts, item_id, model, price, title, image_url, extra from observations"
+                " where watch_uuid = ? and model != ? order by ts", (uuid, classify.IRRELEVANT)):
+            if price is None or price < min_price:
+                continue
+            x = json.loads(extra or "{}")
+            ad = ads.setdefault(item_id, {"id": item_id, "first": ts, "prices": []})
+            ad.update(model=model, last=ts, price=price, title=title, seller=x.get("seller"),
+                      location=x.get("location"), reserved=x.get("reserved"), reason=x.get("reason"),
+                      image=(image_url or "").replace("http://", "https://", 1) or None)
+            ad["prices"].append([ts, price])
+        by_model: dict[str, list] = {}
+        for ad in ads.values():
+            by_model.setdefault(ad["model"], []).append(ad)
+        products = []
+        for model, items in by_model.items():
+            items.sort(key=lambda a: a["last"], reverse=True)
+            prices = [p for a in items for _, p in a["prices"]]
+            products.append({
+                "model": model, "rest": model in REST, "n": len(items),
+                "price": items[0]["price"], "median": round(median(a["price"] for a in items)),
+                "min": min(prices), "max": max(prices),
+                "first_seen": min(a["first"] for a in items), "last_seen": items[0]["last"],
+                "ads": items,
+            })
+        out.append({
+            "kind": "finn", "uuid": uuid, "label": label, "url": url,
+            "start": start or last_checked or 0, "end": max(last_checked or 0, end or 0),
+            "products": products,
+        })
+    return out
 
 
 def history(tag: str | None = None, uuid: str | None = None, model: str | None = None) -> list[dict]:
