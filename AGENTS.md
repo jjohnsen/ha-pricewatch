@@ -108,7 +108,7 @@ serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkt
 (bare produkter som ligger ute nå) er på som standard. Søk, bryter, kategoripiller og «Oppdater nå» står på
 én linje; pillene kan sveipes/dras sidelengs. Første trykk på «Oppdater nå» viser siste henting i en boble,
 trykk nummer to (innen 6 s) starter sync. Modellnummeret lenker til Google-søk
-(`"<modell>"`). Ved siden av står en pill med alderen («3 dager», «1 uke»): tiden siden produktet sist ble
+(`"<modell>"`). Ved siden av står en pill med alderen («3 dager», «2 uker»): tiden siden produktet sist ble
 tilgjengelig med gyldig pris. Prisendringer nullstiller den ikke, og den vises bare for produkter som ligger ute nå. Når du holder musen over en rad (bare med mus), vises en graf (pris, stiplet veil. pris,
 tilgjengelighetsbånd) og de 8 siste endringene. Et klikk åpner produktvisningen (`#p/<kategori-uuid>|<modell>`)
 med nøkkeltall, graf med krysshår (grå prikket linje over hull i prisen) og alle endringer (uten state `u`; like påfølgende rader slås sammen), og en tilbakeknapp (også Esc og nettleserens tilbake).
@@ -119,7 +119,10 @@ Utenfor HA brukes HAs standardfarger med lys og mørk modus etter systemet. Pass
 (PowerShell 5.1 `Set-Content -Encoding utf8` legger til BOM).
 
 FINN-søk (`kind: "finn"` i dataene) vises etter Philips-kategoriene, uansett tag, med én rad per modell: antall
-annonser, pris i nyeste annonse, median, lav, høy og sist sett. `irrelevant` skjules; «Ukjent modell» og «Ikke
+annonser, pris i nyeste annonse, median, lav og høy. En pill bak modellnavnet viser tiden siden
+nyeste annonse (sist sett). Alderen vises likt for Philips og FINN (`fmtAge`): dager under 14 dager, så uker, måneder
+(fra 30 dager) og år. På brede skjermer (Philips fra 1160 px, FINN fra 900 px) står den i en egen sorterbar kolonne
+(«Alder» / «Sist sett») i stedet for pillen. `irrelevant` skjules; «Ukjent modell» og «Ikke
 klassifisert» ligger alltid nederst. Gyldig = pris ≥ `min_price` i katalogen (standard 10). «Tilgjengelige» gjelder
 ikke FINN. Produktvisningen (`#p/finn:<id>|<modell>`) har prikkgraf (én prikk per annonse, stiplet median siste
 30 dager) og annonseliste med bilde, lenke til finn.no, selger, sted, dato og AI-ens begrunnelse. Bildene lastes av

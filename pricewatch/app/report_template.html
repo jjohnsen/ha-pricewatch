@@ -187,6 +187,16 @@
   }
   .badge.age { height: 18px; padding: 0 7px; font-size: 11px; }
   .m-sub .badge.age { height: 14px; margin-left: 6px; padding: 0 6px; font-size: 10px; line-height: 14px; vertical-align: 0; }
+  /* Alderen: egen kolonne når tabellen har plass, ellers pill */
+  .products .col-age { display: none; }
+  @media (min-width: 900px) {
+    .products.finn .col-age { display: table-cell; }
+    .products.finn .badge.age { display: none; }
+  }
+  @media (min-width: 1160px) {
+    .products .col-age { display: table-cell; }
+    .products .badge.age { display: none; }
+  }
   tr.gone td:not(.name) { color: var(--text-secondary); }
   .low { color: var(--good); font-weight: 500; }
   .dash { color: var(--text-secondary); }
@@ -449,15 +459,15 @@ function fmtAge(ts) {
   const d = Math.max(0, Math.round((day(DATA.generated) - day(ts)) / 864e5));   // hele kalenderdager
   const n = (v, one, many) => `${v} ${v === 1 ? one : many}`;
   if (d === 0) return "i dag";
-  if (d < 7) return n(d, "dag", "dager");
+  if (d < 14) return n(d, "dag", "dager");
   if (d < 30) return n(Math.floor(d / 7), "uke", "uker");
   if (d < 365) return n(Math.floor(d / 30), "måned", "måneder");
   return n(Math.floor(d / 365), "år", "år");
 }
-function agePill(p) {
-  const since = availableSince(p);
-  return since == null ? "" : `<span class="badge age" title="Tilgjengelig siden ${fmtDate(since)}">${fmtAge(since)}</span>`;
-}
+// p.since: når produktet ble tilgjengelig (Philips) eller nyeste annonse (FINN). null = ligger ikke ute nå.
+const ageTitle = p => `${isFinn(p.cat) ? "Sist sett" : "Tilgjengelig siden"} ${fmtDate(p.since)}`;
+const agePill = p => p.since == null ? "" : `<span class="badge age" title="${ageTitle(p)}">${fmtAge(p.since)}</span>`;
+const ageCell = p => p.since == null ? `<span class="dash">–</span>` : `<span title="${ageTitle(p)}">${fmtAge(p.since)}</span>`;
 const fmtNumDate = ts => new Date(ts * 1000).toLocaleDateString("nb-NO", { day: "2-digit", month: "2-digit", year: "2-digit" });
 const discountOf = (price, list) => price != null && list ? Math.round((1 - price / list) * 100) : null;
 const prisjaktUrl = m => `https://www.prisjakt.no/search?search=${encodeURIComponent(m.replace(/R\d*$/, ""))}`;   // uten R1 (renovert)
@@ -472,6 +482,7 @@ const COLS = [
   { key: "ref_price", label: "Prisjakt", type: "num", title: "Laveste pris for ny modell på Prisjakt (lagt inn for hånd)" },
   { key: "max", label: "Høy", type: "num", title: "Høyeste observerte pris" },
   { key: "min", label: "Lav", type: "num", title: "Laveste observerte pris" },
+  { key: "age", label: "Alder", type: "num", title: "Tid siden produktet sist ble tilgjengelig med gyldig pris" },
 ];
 
 // FINN-søk: én rad per modell. Prisene er prisantydninger i nye annonser.
@@ -482,7 +493,7 @@ const FCOLS = [
   { key: "median", label: "Median", type: "num", title: "Median av prisantydningene" },
   { key: "min", label: "Lav", type: "num", title: "Laveste prisantydning" },
   { key: "max", label: "Høy", type: "num", title: "Høyeste prisantydning" },
-  { key: "last_seen", label: "Sist sett", type: "num", title: "Nyeste annonse" },
+  { key: "age", label: "Sist sett", type: "num", title: "Tid siden nyeste annonse" },
 ];
 const isFinn = c => c.kind === "finn";
 const colsOf = c => isFinn(c) ? FCOLS : COLS;
@@ -496,11 +507,14 @@ const byId = {};
 for (const c of DATA.categories) for (const p of c.products) {
   if (isFinn(c)) {
     p.name = REST_NAME[p.model] || p.model;
+    p.since = p.last_seen;
   } else {
     p.discount = discountOf(p.price, p.list_price);
+    p.since = availableSince(p);
     p.refLast = p.ref && p.ref.length ? p.ref[p.ref.length - 1] : null;
     p.ref_price = p.refLast ? p.refLast[1] : null;
   }
+  p.age = p.since == null ? null : DATA.generated - p.since;   // sekunder, for sortering
   p.cat = c;
   p.id = c.uuid + "|" + p.model;
   byId[p.id] = p;
@@ -552,16 +566,16 @@ const sortState = {};   // uuid -> {key, dir}
 
 function finnCellHtml(p, col) {
   const v = p[col.key];
-  if (col.key === "name") return esc(v);
+  if (col.key === "name") return esc(v) + agePill(p);
+  if (col.key === "age") return ageCell(p);
   if (col.key === "n") return v;
-  if (col.key === "last_seen") return fmtDate(v);
   return fmtShort(v);
 }
 
 function finnMobileRow(p) {
   return `<div class="mrow${p.rest ? " rest" : ""}" data-id="${esc(p.id)}" role="link" tabindex="0">` +
     `<div class="m-main"><div class="m-name">${esc(p.name)}</div>` +
-    `<div class="m-sub">${p.n} annonser · sist ${fmtNumDate(p.last_seen)}</div></div>` +
+    `<div class="m-sub">${p.n} annonser${agePill(p)}</div></div>` +
     `<div class="m-price"><div class="m-now">${fmtShort(p.price)}</div>` +
     `<div class="m-list" title="Median">median ${fmtShort(p.median)}</div></div>` + svgIcon(ICON.chevron) + `</div>`;
 }
@@ -571,6 +585,7 @@ function cellHtml(p, col) {
   if (col.key === "name") return esc(v) + (BADGE[p.state] ? `<span class="badge">${BADGE[p.state]}</span>` : "");
   if (col.key === "model") return `<a class="model" href="${googleUrl(v)}" ` +
     `target="_blank" rel="noopener" title="Søk etter ${esc(v)} på Google">${esc(v)}</a>` + agePill(p);
+  if (col.key === "age") return ageCell(p);
   if (col.key === "discount") return v == null ? `<span class="dash">–</span>` : `${v} %`;
   if (col.key === "ref_price" && v != null) return `<span title="Lagt inn ${fmtDate(p.refLast[0])}">${fmtPrice(v)}</span>`;
   if (v == null) return `<span class="dash">–</span>`;
@@ -610,21 +625,22 @@ function renderCategory(c) {
     const r = col.type === "num" ? va - vb : String(va).localeCompare(String(vb), "nb");
     return s.dir === "asc" ? r : -r;
   });
+  const colClass = col => (col.type === "num" ? "num" : "") + (col.key === "age" ? " col-age" : "");
   const head = cols.map(col => {
     const sorted = s.key === col.key;
     const aria = sorted ? ` aria-sort="${s.dir === "asc" ? "ascending" : "descending"}"` : "";
     const arrow = svgIcon(sorted && s.dir === "desc" ? ICON.down : ICON.up, "arrow");
-    return `<th class="${col.type === "num" ? "num" : ""}"${aria}${col.title ? ` title="${esc(col.title)}"` : ""}>` +
+    return `<th class="${colClass(col)}"${aria}${col.title ? ` title="${esc(col.title)}"` : ""}>` +
            `<button data-cat="${c.uuid}" data-key="${col.key}">${col.label}${arrow}</button></th>`;
   }).join("");
   const cell = finn ? finnCellHtml : cellHtml;
   const body = rows.map(p =>
     `<tr data-id="${esc(p.id)}" class="${finn ? (p.rest ? "rest" : "") : p.state !== "a" ? "gone" : ""}" tabindex="0">` +
-    cols.map(col => `<td class="${col.key === "name" ? "name" : col.type === "num" ? "num" : ""}">${cell(p, col)}</td>`).join("") +
+    cols.map(col => `<td class="${col.key === "name" ? "name" : colClass(col)}">${cell(p, col)}</td>`).join("") +
     `</tr>`).join("");
   const el = document.getElementById("c-" + c.uuid);
   el.querySelector(".table-wrap").innerHTML = rows.length
-    ? `<table class="products"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>` +
+    ? `<table class="products${finn ? " finn" : ""}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>` +
       `<div class="mlist">${rows.map(finn ? finnMobileRow : mobileRow).join("")}</div>`
     : `<div class="empty">Ingen produkter matcher.</div>`;
 }
