@@ -122,7 +122,7 @@ Nøkkelen er `search_id` eller søkenavnet slik det står i mailen. `search_id` 
   annonsene for watchen tilbake til `uklassifisert` og går gjennom runden. Det er ingen sjekksum av katalogen
   og ingen grense per runde: noen hundre korte titler koster lite.
 - AI-en svarer bare med modell, ikke hvor sikker den er. `ukjent` betyr usikker.
-- Watcher uten katalog blir ikke klassifisert. Annonsene vises som «Ikke klassifisert».
+- Watcher uten katalog blir ikke klassifisert. Annonsene vises samlet som «Alle annonser».
 - Feiler OpenAI, logges feilen, og annonsene står som `uklassifisert` til neste runde.
 - Bare tittel, pris og selgertype sendes til OpenAI. Hilsenen og lenkene kommer aldri så langt, siden
   parseren ikke tar vare på dem.

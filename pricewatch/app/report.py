@@ -99,7 +99,8 @@ def finn_categories(con: sqlite3.Connection) -> list[dict]:
     """Én kategori per FINN-søk, med én rad per modell. Prisene er prisantydninger i nye annonser.
 
     Gyldig observasjon: har pris og price >= min_price (katalogen, standard 10). Annonser klassifisert som
-    irrelevant er utelatt. Hver modell har annonsene sine (nyeste først) med pris, selger, sted og bilde.
+    irrelevant er utelatt. Et søk uten katalog klassifiseres ikke og får én rad med alle annonsene.
+    Hver rad har annonsene sine (nyeste først) med pris, selger, sted og bilde.
     """
     catalog = classify.load_catalog()
     statuses = finn_status.all_(con)
@@ -133,14 +134,15 @@ def finn_categories(con: sqlite3.Connection) -> list[dict]:
             items.sort(key=lambda a: a["last"], reverse=True)
             prices = [p for a in items for _, p in a["prices"]]
             products.append({
-                "model": model, "rest": model in REST, "order": order.get(model, len(order)), "n": len(items),
+                "model": model, "rest": bool(entry) and model in REST,
+                "order": order.get(model, len(order)), "n": len(items),
                 "price": items[0]["price"], "median": round(median(a["price"] for a in items)),
                 "min": min(prices), "max": max(prices),
                 "first_seen": min(a["first"] for a in items), "last_seen": items[0]["last"],
                 "ads": items,
             })
         out.append({
-            "kind": "finn", "uuid": uuid, "label": label, "url": url,
+            "kind": "finn", "catalog": bool(entry), "uuid": uuid, "label": label, "url": url,
             "start": start or last_checked or 0, "end": max(last_checked or 0, end or 0),
             "products": products,
         })

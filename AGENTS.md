@@ -133,7 +133,8 @@ annonser, pris i nyeste annonse, median, lav og høy. En pill bak modellnavnet v
 nyeste annonse (sist sett). Alderen vises likt for Philips og FINN (`fmtAge`): dager under 14 dager, så uker, måneder
 (fra 30 dager) og år. På brede skjermer (Philips fra 1160 px, FINN fra 900 px) står den i en egen sorterbar kolonne
 («Alder» / «Sist sett») i stedet for pillen. `irrelevant` skjules; «Ukjent modell» og «Ikke
-klassifisert» ligger alltid nederst. Gyldig = pris ≥ `min_price` i katalogen (standard 10). «Tilgjengelige» gjelder
+klassifisert» ligger alltid nederst. Søk uten katalog (bevisst: «Lenovo, Stasjonær PC») klassifiseres ikke og vises som
+én rad, «Alle annonser». Gyldig = pris ≥ `min_price` i katalogen (standard 10). «Tilgjengelige» gjelder
 ikke FINN. Produktvisningen (`#p/finn:<id>|<modell>`) har prikkgraf (én prikk per annonse, farget etter status:
 aktiv, reservert, solgt, inaktiv, fjernet eller ikke sjekket, samme farger (`--st-*`) som pillene i listen; stiplet median siste 30 dager; klikk på en prikk går til
 annonsen i listen og setter `#p/finn:<id>|<modell>/ad-<annonse-ID>`) og annonseliste med bilde, lenke til finn.no, selger, sted, dato og AI-ens begrunnelse. Bildene lastes av
@@ -170,6 +171,8 @@ en minste vindusbredde på rundt 500 px: test mobil (375 px) med rapporten i en 
 - I appen: bare standardbiblioteket. Et bibliotek kan tas inn når det erstatter mye kode som er vanskelig
   å få riktig, og bare etter at brukeren har godkjent det. Utviklingsverktøy (f.eks. `pytest`, `ruff`) er
   greit, så lenge de ikke havner i Docker-bildet.
+- `ha_get_app(slug="local_pricewatch")` skriver ut appens options med alle nøklene i klartekst. Ikke bruk den; versjonen
+  står i `check_updates` og `config.yaml`, og tilstanden i `GET status`.
 - Hemmeligheter (`.env`, `.mcp.json`, options) skal aldri committes, skrives ut eller legges i docs.
 - Commit bare når brukeren ber om det. Commit-meldinger på norsk.
 - Installasjon av apper eller endringer på brukerens HA krever brukerens godkjenning først.

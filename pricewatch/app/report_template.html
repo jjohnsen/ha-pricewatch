@@ -517,7 +517,7 @@ const imgSrc = a => a.image && (APP ? "img/" + encodeURIComponent(a.id) : a.imag
 const byId = {};
 for (const c of DATA.categories) for (const p of c.products) {
   if (isFinn(c)) {
-    p.name = REST_NAME[p.model] || p.model;
+    p.name = !c.catalog && p.model === "uklassifisert" ? "Alle annonser" : REST_NAME[p.model] || p.model;
     p.since = p.last_seen;
   } else {
     p.discount = discountOf(p.price, p.list_price);
@@ -667,7 +667,7 @@ for (const c of DATA.categories) {
     const n = c.products.reduce((sum, p) => sum + p.n, 0), models = c.products.filter(p => !p.rest).length;
     sec.innerHTML =
       `<div class="card-header"><div class="heading"><h2>${esc(c.label)}</h2>` +
-      `<span class="meta">FINN · ${n} annonser · ${models ? models + " modeller" : "uten katalog"}` +
+      `<span class="meta">FINN · ${n} annonser${c.catalog ? ` · ${models} modeller` : ""}` +
       `<span class="range"> · ${fmtRange(c.start, c.end)}</span></span></div>` +
       `<a class="ha-button" href="${esc(c.url)}" target="_blank" rel="noopener" title="Åpne søket på FINN">${svgIcon(ICON.open)}<span class="label">Åpne på FINN</span></a></div>` +
       `<div class="table-wrap"></div>`;

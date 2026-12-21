@@ -115,9 +115,13 @@ def classify(con: sqlite3.Connection, all_: bool = False, watch: str | None = No
 
 
 def watches_status(con: sqlite3.Connection) -> list[dict]:
-    """FINN-watcher med søkets ID (nøkkelen i finn.json), om de har katalog, antall annonser og hvor mange som venter."""
+    """FINN-watcher med søkets ID (nøkkelen i finn.json), om de har katalog, antall annonser og hvor mange som venter.
+
+    Søk uten katalog klassifiseres ikke, så der venter ingen.
+    """
     catalog = load_catalog()
-    return [{"search_id": uuid.removeprefix(f"{finn.SOURCE}:"), "label": label, "ads": ads, "unclassified": waiting,
+    return [{"search_id": uuid.removeprefix(f"{finn.SOURCE}:"), "label": label, "ads": ads,
+             "unclassified": waiting if catalog_for(catalog, uuid, label) else 0,
              "catalog": catalog_for(catalog, uuid, label) is not None,
              "last": datetime.fromtimestamp(last).strftime("%Y-%m-%d %H:%M") if last else None}
             for uuid, label, last, ads, waiting in con.execute(

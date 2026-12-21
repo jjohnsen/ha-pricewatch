@@ -132,6 +132,15 @@ class FinnReportTest(ClassifyTest):
         # Under min_price (2000): annonsene teller ikke med
         self.assertTrue(all(p["min"] >= 2000 for p in cat["products"]))
 
+    def test_search_without_catalog(self):
+        self.write_catalog({})
+        [cat] = report.finn_categories(self.con)
+        self.assertFalse(cat["catalog"])
+        [row] = cat["products"]   # én vanlig rad med alle annonsene
+        self.assertEqual((row["model"], row["rest"], row["n"]), (finn.UNCLASSIFIED, False, 6))
+        [w] = classify.watches_status(self.con)
+        self.assertEqual((w["catalog"], w["ads"], w["unclassified"]), (False, 6, 0))   # ingen venter
+
 
 class OpenAIClientTest(unittest.TestCase):
     def setUp(self):
