@@ -24,10 +24,12 @@ pricewatch/                     HA-appen (Docker build context)
   app/finn.py                   FINN-søkevarsler: parser og lagring
   app/classify.py               klassifisering av FINN-annonser mot katalogen (finn.json)
   app/openai_client.py          OpenAI Responses API med strict JSON-skjema (urllib)
+  app/finn_mail.py              henter FINN-varsler fra Cloudflare-Workeren
   app/images.py                 bildeproxy for FINN-annonser (cache i /data/images)
   app/finn_status.py            status per FINN-annonse: sjekk mot finn.no eller satt for hånd
   app/report_template.html      rapporten; data injiseres i /*__DATA__*/null
   app/server.py                 app-server: sync-løkke + HTTP for Ingress
+cloudflare/email-worker/        Worker som tar imot FINN-varsler (Email Routing -> KV)
 tests/                          unittest: python -m unittest discover -s tests
 finn.example.json               eksempel på katalog for FINN-klassifisering (lokalt: data/finn.json)
 .env / .env.example             nøkler for lokal CLI (.env er gitignored)
@@ -47,6 +49,7 @@ python pricewatch/app/pricewatch.py report --tag Philips     # -> report.html
 python pricewatch/app/pricewatch.py history --tag Philips --changes --csv x.csv   # fra databasen
 python pricewatch/app/pricewatch.py prisjakt AC4221/11R1 5307    # laveste Prisjakt-pris (uten pris: vis)
 python pricewatch/app/pricewatch.py finn import data/finn-mails/*.json   # FINN-varsler (.eml, .json, .txt)
+python pricewatch/app/pricewatch.py finn fetch                    # hent varsler fra Cloudflare-Workeren
 python pricewatch/app/pricewatch.py finn list                     # søk, katalog og annonser som venter
 python pricewatch/app/pricewatch.py finn classify [--all]         # klassifiser med OpenAI
 python tests/eval_apple_tv.py [--runs 2]                         # 63 ekte Apple TV-titler mot fasit (OpenAI)
@@ -60,7 +63,7 @@ PRICEWATCH_OPTIONS=<mappe>/options.json PRICEWATCH_DATA=<mappe> PRICEWATCH_PORT=
   python -u pricewatch/app/server.py
 ```
 `options.json` har samme nøkler som `config.yaml` (`base_url`, `api_key`, `cf_access_client_id`,
-`cf_access_client_secret`, `tag`, `interval_minutes`, `openai_api_key`, `openai_model`). Når `PRICEWATCH_OPTIONS` er satt, slipper
+`cf_access_client_secret`, `tag`, `interval_minutes`, `openai_api_key`, `openai_model`, `finn_mail_url`, `finn_mail_key`). Når `PRICEWATCH_OPTIONS` er satt, slipper
 serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkter: `GET /`,
 `GET status`, `GET products`, `POST sync`, `POST prisjakt`, `POST classify`, `POST finn` (varsler inn), `POST images` (bildeadresser for annonser uten bilde), `GET img/<id>` (bildeproxy), `POST check/<id>` (sjekk annonsen på finn.no), `POST ad/<id>` (`{status}` for hånd), alle relative fordi Ingress legger på et prefiks.
 
@@ -74,6 +77,7 @@ serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkt
 | `PRICEWATCH_DATA` | (alltid `/data`) | standard `./data` |
 | `OPENAI_API_KEY` | `openai_api_key` | valgfritt; uten nøkkel klassifiseres ingenting. Restricted-nøkkel med bare Responses: Write |
 | `OPENAI_MODEL` | `openai_model` | standard `gpt-6-luna` |
+| `FINN_MAIL_URL` / `FINN_MAIL_KEY` | `finn_mail_url` / `finn_mail_key` | valgfritt, må settes sammen; uten dem hentes ingen FINN-varsler |
 | `PRICEWATCH_FINN_CONFIG` | (alltid `/config/finn.json`) | katalogen; standard `<data>/finn.json`. I HA: Samba-share `app_configs` |
 
 `.env` finnes i gjeldende mappe eller en mappe over skriptet. Ikke skriv ut eller logg verdiene.
@@ -99,6 +103,12 @@ serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkt
   modellen må finnes hos en ekte watch. Prisjakt kjenner ikke `R1`-modellene: søk på modellnummeret uten `R1`.
   Prisene i HA ligger i appens database, ikke i lokal `data/`.
   Skillen `.claude/skills/prisjakt` slår opp prisene i nettleseren og lagrer dem via `POST prisjakt` i HA.
+- **FINN-varsler inn:** Gmail-filter -> Email Routing på `jjohnsen.no` -> Workeren `pricewatch-finn-mail` -> KV (rå e-post,
+  30 dager). `finn_mail.py` henter hvert 15. minutt og ved `POST sync`, og sletter e-posten fra KV når varselet er lagret.
+  `message_id` i `snapshots` hindrer at et varsel lagres to ganger. E-poster som ikke kan leses, blir liggende og prøves
+  igjen. Bare appen i HA sletter; lokal server og `finn fetch` leser uten å slette. Workeren har bare hashen av nøkkelen
+  (`KEY_SHA256`), ikke nøkkelen. Mottakeradressen står bare i `.env`; ikke skriv den i repoet. DNS for
+  `acdc.jjohnsen.no` hører til noe annet og skal ikke røres.
 - Gruppetilhørighet (`watches.tags`) oppdateres for alle kjente watches ved hver sync, så watches
   som er fjernet fra gruppen forsvinner fra rapporten.
 

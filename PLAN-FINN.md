@@ -1,5 +1,9 @@
 # Plan: FINN-søkevarsler i Pricewatch
 
+Endret 2026-12-21: fase 5 og 7 er løst enklere enn beskrevet under. Workeren lagrer e-posten rått i KV, og appen
+henter den over HTTPS (`finn_mail.py`). Det er ingen kø, og `cf_*`/`mail_interval_minutes` er erstattet av
+`finn_mail_url` og `finn_mail_key`. Avsnittene om kø-polleren er utgått. Fase 4 og 6 er deployet.
+
 Status (2026-12-20): planen er godkjent. Fase 1–3 er ferdige og committet: migreringen,
 parseren (`pricewatch/app/finn.py`), lagringen og CLI-en `finn import`/`finn list`. Testene ligger i
 `tests/` (`python -m unittest discover -s tests`). Migreringen er deployet til HA i v1.4.1. Fire ekte varsler

@@ -1,6 +1,6 @@
 # Handover: Pricewatch som Home Assistant-app
 
-Sist oppdatert: 2026-12-21 (v1.8.2, statusfarger i FINN-grafen). Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
+Sist oppdatert: 2026-12-21 (v1.9.0, automatisk FINN-henting). Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
 
 ## Mål
 
@@ -10,7 +10,7 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 ## Status
 
 **Ferdig og verifisert på Home Assistant (2026-12-19)**
-- Appen er installert som `local_pricewatch` (nå v1.8.2) og kjører. Bygget med
+- Appen er installert som `local_pricewatch` (nå v1.9.0) og kjører. Bygget med
   `base-python:3.14-alpine3.24` gikk uten feil. boot: auto, ingress_panel: på (vises som **Prisoversikt**).
 - Første sync fra HA: 397 snapshots i 3 kategorier, rapport med 107 produkter.
 - Via Ingress-proxyen: `GET /` gir rapporten (med «Oppdater nå»), `GET status` gir OK, og `POST sync`
@@ -65,8 +65,15 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
   sjekket via Ingress (`GET /`, `status`).
 - FINN-varselet for Apple TV fra 2026-12-21 er lagt inn (7 annonser, 194 totalt). Varslene for «Lenovo, Stasjonær PC»
   legges ikke inn (brukerens valg).
+- v1.9.0 (2026-12-21): FINN-varsler hentes automatisk fra en Cloudflare-Worker
+  (`cloudflare/email-worker`, `finn_mail.py`, CLI `finn fetch`). Cloudflare er satt opp: Worker og KV
+  `pricewatch-finn-mail`, Email Routing på `jjohnsen.no` og én regel til Workeren. Bekreftelsen fra Gmail kom fram.
+  Testet lokalt mot den ekte Workeren på en kopi av databasen. Deployet uten backup (brukerens valg) og sjekket via
+  Ingress (`GET status`, `GET products`). Innstillingene er satt, og hentingen virker: bekreftelsen fra
+  Gmail ble hentet og slettet fra KV.
 
 **Ikke verifisert**
+- Et ekte FINN-varsel gjennom videresendingen fra Gmail (bare bekreftelsen fra Gmail er mottatt).
 - Visuell sjekk av panelet i HA-grensesnittet og HA-appen på mobil (tooltip, produktvisning og
   tilbakeknapp inne i Ingress-iframen).
 - Norske menynavn i README («Innstillinger → Apper → Appbutikk») er gjettet.
@@ -78,8 +85,9 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 
 ## Neste steg
 
-1. Brukeren sjekker panelet i HA-grensesnittet, også på mobil.
-2. Eventuelt: intern adresse til changedetection (slipper Cloudflare), watchdog, ikon/logo
+1. Sjekk at det første ekte FINN-varselet kommer inn av seg selv (rundt kl. 03.15): `GET status` og loggen.
+2. Brukeren sjekker panelet i HA-grensesnittet, også på mobil.
+3. Eventuelt: intern adresse til changedetection (slipper Cloudflare), watchdog, ikon/logo
    (`icon.png`/`logo.png` i `pricewatch/`).
 
 ## Mulige forbedringer (ikke bestilt)

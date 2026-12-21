@@ -1,0 +1,10 @@
+{
+  "name": "pricewatch-finn-mail",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "kv_namespaces": [{ "binding": "MAILS", "id": "d7c9a668706c431caeb5cae446a8b5c5" }],
+  // SHA-256 av FINN_MAIL_KEY, ikke selve nøkkelen
+  "vars": { "KEY_SHA256": "bdc6fa0f1e89362dc94ff797b48be222076839471eb12831e8b02246262bcf9c" }
+}

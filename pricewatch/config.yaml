@@ -1,5 +1,5 @@
 name: "Pricewatch"
-version: "1.8.2"
+version: "1.9.0"
 slug: "pricewatch"
 description: "Prishistorikk fra changedetection.io som sorterbare tabeller per kategori"
 arch:
@@ -28,3 +28,5 @@ schema:
   interval_minutes: "int(5,1440)"
   openai_api_key: "password?"
   openai_model: "str?"
+  finn_mail_url: "url?"
+  finn_mail_key: "password?"

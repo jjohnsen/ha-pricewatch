@@ -8,7 +8,7 @@ Endepunkter (relative, så de virker bak Ingress-prefikset):
   GET  status   JSON med tidspunkt og feil fra siste kjøring
   GET  products JSON-liste med produktene i rapporten (modell, navn, status, priser, siste Prisjakt-pris)
   GET  img/<id> bildet til en FINN-annonse, hentet og lagret i /data/images første gang
-  POST sync     start en sync nå
+  POST sync     start en sync nå, og hent FINN-varsler
   POST prisjakt JSON {model, price, name?} lagrer laveste Prisjakt-pris, eller {model, delete: ts}
                 sletter et innlegg. Rapporten skrives på nytt.
   POST finn     JSON med ett FINN-varsel eller en liste (samme format som kømeldingene, se finn.py). Lagrer,
@@ -36,6 +36,7 @@ from pathlib import Path
 import changedetection
 import classify
 import finn
+import finn_mail
 import finn_status
 import images
 import openai_client
@@ -46,6 +47,7 @@ from store import db
 
 OPTIONS_PATH = Path(os.environ.get("PRICEWATCH_OPTIONS", "/data/options.json"))
 INGRESS_IP = "172.30.32.2"
+MAIL_INTERVAL = 15 * 60
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("pricewatch")
@@ -60,6 +62,8 @@ def load_options() -> dict:
         "CF_ACCESS_CLIENT_SECRET": opts.get("cf_access_client_secret"),
         "OPENAI_API_KEY": opts.get("openai_api_key"),
         "OPENAI_MODEL": opts.get("openai_model"),
+        "FINN_MAIL_URL": opts.get("finn_mail_url"),
+        "FINN_MAIL_KEY": opts.get("finn_mail_key"),
     }
     for key, value in env.items():
         if value:
@@ -78,8 +82,10 @@ def load_options() -> dict:
 
 OPTS = load_options()  # setter miljøvariablene modulene leser når de kalles
 REPORT = data_dir() / "report.html"
-state = {"running": False, "last_ok": None, "last_run": None, "error": None, "classify_error": None}
+state = {"running": False, "last_ok": None, "last_run": None, "error": None, "classify_error": None,
+         "mail_last_ok": None, "mail_error": None}
 wake = threading.Event()
+mail_wake = threading.Event()
 lock = threading.Lock()
 
 
@@ -127,6 +133,40 @@ def loop() -> None:
         run_once()
         wake.wait(OPTS["interval"])
         wake.clear()
+
+
+def run_mail() -> None:
+    """Hent nye FINN-varsler fra Cloudflare. En feil vises i status og prøves igjen neste gang."""
+    try:
+        mails = finn_mail.fetch()   # utenfor låsen: kan ta noen sekunder
+        if mails:
+            with lock:
+                con = db()
+                try:
+                    results = finn_mail.store(con, mails)
+                finally:
+                    con.close()
+                for r in results:
+                    log.log(logging.WARNING if "error" in r else logging.INFO, "FINN-e-post: %s", r)
+                if any(r.get("new") for r in results):
+                    run_classify()
+                    report.write_report(OPTS["tag"], REPORT)
+            if OPTS["ingress_only"]:   # bare appen i Home Assistant sletter; en lokal test skal ikke ta varslene fra den
+                finn_mail.delete(results)
+        state["mail_last_ok"], state["mail_error"] = int(time.time()), None
+    except PricewatchError as e:
+        state["mail_error"] = str(e)
+        log.error("%s", e)
+    except Exception as e:
+        state["mail_error"] = f"{type(e).__name__}: {e}"
+        log.exception("Henting av FINN-e-post feilet")
+
+
+def mail_loop() -> None:
+    while True:
+        run_mail()
+        mail_wake.wait(MAIL_INTERVAL)
+        mail_wake.clear()
 
 
 WAITING = """<!DOCTYPE html><html lang="nb"><head><meta charset="utf-8"><meta http-equiv="refresh" content="5">
@@ -195,6 +235,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0].rstrip("/")
         if path.endswith("sync"):
             wake.set()
+            mail_wake.set()
             self._send(202, json.dumps({"started": True}).encode(), "application/json")
         elif path.endswith("prisjakt"):
             self._prisjakt()
@@ -323,6 +364,9 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     log.info("Starter. Tag: %s, intervall: %d min", OPTS["tag"] or "(alle)", OPTS["interval"] // 60)
     threading.Thread(target=loop, daemon=True).start()
+    if finn_mail.enabled():
+        threading.Thread(target=mail_loop, daemon=True).start()
+        log.info("Henter FINN-varsler hvert %d. minutt", MAIL_INTERVAL // 60)
     ThreadingHTTPServer(("0.0.0.0", OPTS["port"]), Handler).serve_forever()
 
 

@@ -16,6 +16,7 @@ Bruk:
   python pricewatch.py report --tag Philips          # lag report.html fra databasen
   python pricewatch.py prisjakt AC4221/11R1 5307      # legg inn laveste Prisjakt-pris (uten pris: vis)
   python pricewatch.py finn import varsel.eml         # les FINN-søkevarsler (.eml, kømelding .json, tekst .txt)
+  python pricewatch.py finn fetch                    # hent varsler fra Cloudflare-Workeren
   python pricewatch.py finn list                     # FINN-watcher (lagrede søk)
   python pricewatch.py finn classify [--all]         # klassifiser annonser med OpenAI (katalog i finn.json)
 """
@@ -31,6 +32,7 @@ from pathlib import Path
 
 import classify
 import finn
+import finn_mail
 from changedetection import api_get, list_watches, select_watches, sync, watch_label
 from config import PricewatchError
 from prisjakt import add_ref_price, delete_ref_price, ref_prices
@@ -66,6 +68,14 @@ def finn_cli(args) -> None:
                     " where w.source = ? and (? is null or w.uuid in (?, ?)) group by model order by 2 desc",
                     (finn.SOURCE, args.watch, args.watch, finn.watch_uuid(args.watch or ""))):
                 print(f"  {n:4d}  {model}")
+            return
+        if args.finn_cmd == "fetch":
+            if not finn_mail.enabled():
+                raise PricewatchError("FINN_MAIL_URL og FINN_MAIL_KEY må være satt")
+            results = finn_mail.store(con, finn_mail.fetch())   # sletter ikke: det gjør bare appen
+            for r in results:
+                print(json.dumps(r, ensure_ascii=False))
+            print(f"{len(results)} e-poster, {sum(bool(r.get('new')) for r in results)} nye varsler")
             return
         for name in args.files:
             for msg in _read_messages(Path(name)):
@@ -116,6 +126,7 @@ def main() -> None:
     fsub = fn.add_subparsers(dest="finn_cmd", required=True)
     fi = fsub.add_parser("import", help="les varsler fra .eml, kømelding (.json) eller tekstdel (.txt)")
     fi.add_argument("files", nargs="+", metavar="FIL")
+    fsub.add_parser("fetch", help="hent varsler fra Cloudflare-Workeren (krever FINN_MAIL_URL og FINN_MAIL_KEY)")
     fsub.add_parser("list", help="vis FINN-watcher (lagrede søk) og om de har katalog")
     fc = fsub.add_parser("classify", help="klassifiser annonser som venter (krever OPENAI_API_KEY og finn.json)")
     fc.add_argument("--watch", metavar="ID", help="bare dette søket (søkets ID)")

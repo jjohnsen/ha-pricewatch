@@ -23,3 +23,9 @@ configuration:
   openai_model:
     name: OpenAI-modell
     description: Tom betyr standardmodellen (gpt-6-luna).
+  finn_mail_url:
+    name: Adresse til e-post-Workeren (FINN)
+    description: Cloudflare-Workeren som tar imot FINN-varsler. Hentes hvert 15. minutt når både adresse og nøkkel er satt.
+  finn_mail_key:
+    name: Nøkkel til e-post-Workeren (FINN)
+    description: Nøkkelen Workeren krever for å gi fra seg varslene.

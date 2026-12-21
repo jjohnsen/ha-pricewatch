@@ -23,3 +23,9 @@ configuration:
   openai_model:
     name: OpenAI model
     description: Empty means the default model (gpt-6-luna).
+  finn_mail_url:
+    name: Email Worker URL (FINN)
+    description: The Cloudflare Worker that receives FINN alerts. Checked every 15 minutes when both URL and key are set.
+  finn_mail_key:
+    name: Email Worker key (FINN)
+    description: The key the Worker requires to hand over the alerts.

@@ -13,6 +13,8 @@ kategori under **Prisoversikt** i sidemenyen.
 | `cf_access_client_id`, `cf_access_client_secret` | Service token, bare hvis adressen går via Cloudflare Access. Access-applikasjonen må ha en policy med action **Service Auth** for tokenet. |
 | `tag` | Gruppen med watches, navn eller UUID (f.eks. `Philips`). Tom = alle watches. |
 | `interval_minutes` | Hvor ofte nye snapshots hentes (5–1440). |
+| `openai_api_key`, `openai_model` | Klassifisering av FINN-annonser. Uten nøkkel klassifiseres ingenting. |
+| `finn_mail_url`, `finn_mail_key` | Cloudflare-Workeren som tar imot FINN-varsler, og nøkkelen til den. Er begge satt, hentes nye varsler hvert 15. minutt og når du trykker **Oppdater nå**. |
 
 ## Bruk
 
