@@ -108,7 +108,8 @@ serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkt
 (bare produkter som ligger ute nå) er på som standard. Søk, bryter, kategoripiller og «Oppdater nå» står på
 én linje; pillene kan sveipes/dras sidelengs. Første trykk på «Oppdater nå» viser siste henting i en boble,
 trykk nummer to (innen 6 s) starter sync. Modellnummeret lenker til Google-søk
-(`"<modell>"`). Når du holder musen over en rad (bare med mus), vises en graf (pris, stiplet veil. pris,
+(`"<modell>"`). Ved siden av står en pill med alderen («3 dager», «1 uke»): tiden siden produktet sist ble
+tilgjengelig med gyldig pris. Prisendringer nullstiller den ikke, og den vises bare for produkter som ligger ute nå. Når du holder musen over en rad (bare med mus), vises en graf (pris, stiplet veil. pris,
 tilgjengelighetsbånd) og de 8 siste endringene. Et klikk åpner produktvisningen (`#p/<kategori-uuid>|<modell>`)
 med nøkkeltall, graf med krysshår (grå prikket linje over hull i prisen) og alle endringer (uten state `u`; like påfølgende rader slås sammen), og en tilbakeknapp (også Esc og nettleserens tilbake).
 Under 600px vises en kompakt liste (rabatt, navn på én linje, pris og veil. pris) i stedet for tabellen,

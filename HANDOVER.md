@@ -1,6 +1,6 @@
 # Handover: Pricewatch som Home Assistant-app
 
-Sist oppdatert: 2026-12-20 (v1.7.0, katalog med 2. gen). Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
+Sist oppdatert: 2026-12-21 (v1.8.0, alders-pill). Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
 
 ## Mål
 
@@ -10,7 +10,7 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 ## Status
 
 **Ferdig og verifisert på Home Assistant (2026-12-19)**
-- Appen er installert som `local_pricewatch` (nå v1.6.3) og kjører. Bygget med
+- Appen er installert som `local_pricewatch` (nå v1.8.0) og kjører. Bygget med
   `base-python:3.14-alpine3.24` gikk uten feil. boot: auto, ingress_panel: på (vises som **Prisoversikt**).
 - Første sync fra HA: 397 snapshots i 3 kategorier, rapport med 107 produkter.
 - Via Ingress-proxyen: `GET /` gir rapporten (med «Oppdater nå»), `GET status` gir OK, og `POST sync`
@@ -55,6 +55,10 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
   «Uønsket: 1. generasjon og eldre», og titler med bare 32/64 GB uten generasjon blir ukjent. Evalueringen: 63 av 63
   i 2 runder. Kopiert til `app_configs/local_pricewatch/finn.json` og klassifisert på nytt (`POST classify`
   `{"all": true}`, 187 annonser). Annonser per modell i rapporten: 2 4. gen, 8 3. gen Wi-Fi + Ethernet, 10 3. gen Wi-Fi, 3 2. gen, 15 uønsket, 12 ukjent.
+- v1.8.0 (2026-12-21): pill med alder ved modellnummeret (tid siden produktet sist ble tilgjengelig med gyldig pris).
+  Testet med skjermbilder lokalt (1300 og 375px), deployet uten backup og sjekket via Ingress (`GET /`, `status`).
+- FINN-varselet for Apple TV fra 2026-12-21 er lagt inn (7 annonser, 194 totalt). Varslene for «Lenovo, Stasjonær PC»
+  legges ikke inn (brukerens valg).
 
 **Ikke verifisert**
 - Visuell sjekk av panelet i HA-grensesnittet og HA-appen på mobil (tooltip, produktvisning og

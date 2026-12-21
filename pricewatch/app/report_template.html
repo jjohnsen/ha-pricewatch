@@ -185,6 +185,8 @@
     display: inline-flex; align-items: center; height: 20px; margin-left: 8px; padding: 0 8px; border-radius: 10px;
     font-size: 12px; font-weight: 500; background: var(--chip-bg); color: var(--text-secondary); vertical-align: 1px; white-space: nowrap;
   }
+  .badge.age { height: 18px; padding: 0 7px; font-size: 11px; }
+  .m-sub .badge.age { height: 14px; margin-left: 6px; padding: 0 6px; font-size: 10px; line-height: 14px; vertical-align: 0; }
   tr.gone td:not(.name) { color: var(--text-secondary); }
   .low { color: var(--good); font-weight: 500; }
   .dash { color: var(--text-secondary); }
@@ -435,6 +437,27 @@ function visibleChanges(p) {
   }
   return out;
 }
+// Når produktet sist ble tilgjengelig: starten på perioden med gyldig pris som varer nå. Prisendringer nullstiller
+// ikke alderen, men det gjør en periode uten gyldig pris eller utenfor siden. null når produktet ikke ligger ute nå.
+function availableSince(p) {
+  let since = null;
+  for (const r of p.timeline) since = r[3] === "a" ? since ?? r[0] : null;
+  return since;
+}
+function fmtAge(ts) {
+  const day = t => new Date(t * 1000).setHours(0, 0, 0, 0);
+  const d = Math.max(0, Math.round((day(DATA.generated) - day(ts)) / 864e5));   // hele kalenderdager
+  const n = (v, one, many) => `${v} ${v === 1 ? one : many}`;
+  if (d === 0) return "i dag";
+  if (d < 7) return n(d, "dag", "dager");
+  if (d < 30) return n(Math.floor(d / 7), "uke", "uker");
+  if (d < 365) return n(Math.floor(d / 30), "måned", "måneder");
+  return n(Math.floor(d / 365), "år", "år");
+}
+function agePill(p) {
+  const since = availableSince(p);
+  return since == null ? "" : `<span class="badge age" title="Tilgjengelig siden ${fmtDate(since)}">${fmtAge(since)}</span>`;
+}
 const fmtNumDate = ts => new Date(ts * 1000).toLocaleDateString("nb-NO", { day: "2-digit", month: "2-digit", year: "2-digit" });
 const discountOf = (price, list) => price != null && list ? Math.round((1 - price / list) * 100) : null;
 const prisjaktUrl = m => `https://www.prisjakt.no/search?search=${encodeURIComponent(m.replace(/R\d*$/, ""))}`;   // uten R1 (renovert)
@@ -547,7 +570,7 @@ function cellHtml(p, col) {
   const v = p[col.key];
   if (col.key === "name") return esc(v) + (BADGE[p.state] ? `<span class="badge">${BADGE[p.state]}</span>` : "");
   if (col.key === "model") return `<a class="model" href="${googleUrl(v)}" ` +
-    `target="_blank" rel="noopener" title="Søk etter ${esc(v)} på Google">${esc(v)}</a>`;
+    `target="_blank" rel="noopener" title="Søk etter ${esc(v)} på Google">${esc(v)}</a>` + agePill(p);
   if (col.key === "discount") return v == null ? `<span class="dash">–</span>` : `${v} %`;
   if (col.key === "ref_price" && v != null) return `<span title="Lagt inn ${fmtDate(p.refLast[0])}">${fmtPrice(v)}</span>`;
   if (v == null) return `<span class="dash">–</span>`;
@@ -557,7 +580,7 @@ function cellHtml(p, col) {
 
 function mobileRow(p) {
   const d = p.discount;
-  const sub = esc(p.model) + (BADGE[p.state] ? ` · ${BADGE[p.state]}` : "");
+  const sub = esc(p.model) + agePill(p) + (BADGE[p.state] ? ` · ${BADGE[p.state]}` : "");
   const struck = p.list_price != null && p.price != null && p.price < p.list_price;
   const now = p.min != null && p.state === "a" && p.price <= p.min
     ? `<span class="low" title="Laveste observerte pris">${fmtShort(p.price)}</span>` : fmtShort(p.price);
