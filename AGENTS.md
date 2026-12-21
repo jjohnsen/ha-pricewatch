@@ -135,7 +135,7 @@ nyeste annonse (sist sett). Alderen vises likt for Philips og FINN (`fmtAge`): d
 («Alder» / «Sist sett») i stedet for pillen. `irrelevant` skjules; «Ukjent modell» og «Ikke
 klassifisert» ligger alltid nederst. Gyldig = pris ≥ `min_price` i katalogen (standard 10). «Tilgjengelige» gjelder
 ikke FINN. Produktvisningen (`#p/finn:<id>|<modell>`) har prikkgraf (én prikk per annonse, farget etter status:
-aktiv, reservert, solgt, inaktiv, fjernet eller ikke sjekket; stiplet median siste 30 dager; klikk på en prikk går til
+aktiv, reservert, solgt, inaktiv, fjernet eller ikke sjekket, samme farger (`--st-*`) som pillene i listen; stiplet median siste 30 dager; klikk på en prikk går til
 annonsen i listen og setter `#p/finn:<id>|<modell>/ad-<annonse-ID>`) og annonseliste med bilde, lenke til finn.no, selger, sted, dato og AI-ens begrunnelse. Bildene lastes av
 appen via `img/<annonse-ID>` (`images.py`): første gang hentes bildet fra `images.finncdn.no` (bare adressen som er
 lagret for annonsen) og lagres i `/data/images/<ID>.jpg`. Åpnes rapporten som fil, lastes bildene rett fra FINN.

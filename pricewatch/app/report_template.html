@@ -49,6 +49,12 @@
     --chip-bg: color-mix(in srgb, var(--secondary-text-color) 15%, transparent);
     --ref: var(--warning-color, #ff9800);
     --radius: var(--ha-card-border-radius, 12px);
+    /* Status for FINN-annonser: samme farge på prikken i grafen og pillen i listen */
+    --st-aktiv: var(--success-color);
+    --st-reservert: #8e6bd6;
+    --st-solgt: var(--warning-color, #ff9800);
+    --st-inaktiv: var(--secondary-text-color);
+    --st-fjernet: var(--error-color);
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -297,8 +303,8 @@
   .ad .a-why { font-style: italic; }
   .ad .a-price { flex: none; text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; }
   tr.rest td, .mrow.rest { color: var(--text-secondary); }
-  .badge.s-solgt { background: color-mix(in srgb, var(--warning-color, #ff9800) 22%, transparent); color: var(--text-primary); }
-  .badge.s-aktiv { background: color-mix(in srgb, var(--success-color) 16%, transparent); color: var(--text-primary); }
+  .badge.st-ad { background: color-mix(in srgb, var(--st) 22%, transparent); color: var(--text-primary); }
+  .badge.st-ad::before { content: ""; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: var(--st); }
   .ad.s-solgt .a-title, .ad.s-inaktiv .a-title, .ad.s-fjernet .a-title { color: var(--text-secondary); }
   .ad .a-act { display: none; align-items: center; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
   body.app .ad .a-act { display: flex; }
@@ -924,8 +930,8 @@ function finnChartSvg(p, W, H) {
 }
 // Prikkfarge per status. Annonser uten status er ikke sjekket ennå.
 const DOT_STATUS = {
-  aktiv: ["Aktiv", "var(--success-color)"], reservert: ["Reservert", "#8e6bd6"], solgt: ["Solgt", "var(--warning-color, #ff9800)"],
-  inaktiv: ["Inaktiv", "var(--text-secondary)"], fjernet: ["Fjernet", "var(--error-color)"], "": ["Ikke sjekket", "var(--series-1)"],
+  aktiv: ["Aktiv", "var(--st-aktiv)"], reservert: ["Reservert", "var(--st-reservert)"], solgt: ["Solgt", "var(--st-solgt)"],
+  inaktiv: ["Inaktiv", "var(--st-inaktiv)"], fjernet: ["Fjernet", "var(--st-fjernet)"], "": ["Ikke sjekket", "var(--series-1)"],
 };
 const dotKey = a => a.status || (a.reserved ? "reservert" : "");
 const dotStatus = a => DOT_STATUS[dotKey(a)];
@@ -940,9 +946,10 @@ function finnLegend(p) {   // bare statusene som finnes i grafen
 // Status per annonse: sjekket mot finn.no (check/<id>) eller satt for hånd (ad/<id>)
 const AD_STATUS = { aktiv: "Aktiv", reservert: "Reservert", solgt: "Solgt", inaktiv: "Inaktiv", fjernet: "Fjernet" };
 function adStatusBadge(a) {
-  if (!a.status) return a.reserved ? `<span class="badge">Reservert</span>` : "";
+  const cls = `class="badge st-ad" style="--st:${dotStatus(a)[1]}"`;
+  if (!a.status) return a.reserved ? `<span ${cls}>Reservert</span>` : "";
   const how = a.manual ? "Satt for hånd" : "Sjekket på FINN";
-  return `<span class="badge s-${a.status}" title="${how} ${fmtDateTime(a.status_ts)}">${esc((!a.manual && a.info?.status_text) || AD_STATUS[a.status])}</span>`;
+  return `<span ${cls} title="${how} ${fmtDateTime(a.status_ts)}">${esc((!a.manual && a.info?.status_text) || AD_STATUS[a.status])}</span>`;
 }
 function adHtml(a) {
   const img = a.image ? `<img src="${esc(imgSrc(a))}" alt="" loading="lazy" referrerpolicy="no-referrer" ` +
