@@ -14,6 +14,7 @@ pricewatch/                     HA-appen (Docker build context)
   config.yaml                   app-manifest: ingress, options/schema
   Dockerfile                    FROM ghcr.io/home-assistant/base-python:3.14-alpine3.24
   DOCS.md, README.md            vises i HA
+  icon.png                      appikon i HA, 128x128 (kilde: docs/icon.svg)
   translations/{en,nb}.yaml     navn/beskrivelse for innstillingene
   app/pricewatch.py             CLI (argparse); selve logikken ligger i modulene under
   app/config.py                 leser .env, data_dir()

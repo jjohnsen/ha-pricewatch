@@ -79,6 +79,7 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
   produktene utilgjengelige. Bakgrunn: espresso-kategorien har vært tom siden 17. desember, men EP2331/10R1 sto fortsatt
   som tilgjengelig. Testet lokalt med et simulert tomt snapshot. Filteret `.no-results .sorry` er lagt til i
   Philips-gruppen i changedetection. Første tomme snapshot kom 2026-12-22 kl. 00:09, og varselet ble sendt til HA.
+- Appikon (2026-12-22): `pricewatch/icon.png` (kilde `docs/icon.svg`), kopiert til HA uten ny versjon.
 
 **Ikke verifisert**
 - Et ekte FINN-varsel gjennom videresendingen fra Gmail (bare bekreftelsen fra Gmail er mottatt).
@@ -95,8 +96,7 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 
 1. Sjekk at det første ekte FINN-varselet kommer inn av seg selv (rundt kl. 03.15): `GET status` og loggen.
 2. Brukeren sjekker panelet i HA-grensesnittet, også på mobil.
-3. Eventuelt: intern adresse til changedetection (slipper Cloudflare), watchdog, ikon/logo
-   (`icon.png`/`logo.png` i `pricewatch/`).
+3. Eventuelt: intern adresse til changedetection (slipper Cloudflare), watchdog.
 
 ## Mulige forbedringer (ikke bestilt)
 
