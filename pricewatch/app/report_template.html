@@ -285,6 +285,11 @@
   /* FINN: annonseliste i produktvisningen */
   .ad { display: flex; gap: 12px; align-items: center; padding: 8px 16px; border-top: 1px solid var(--grid); }
   .ad img, .ad .noimg { flex: none; width: 72px; height: 54px; border-radius: 6px; object-fit: cover; background: var(--chip-bg); }
+  .ad.target { animation: ad-target 2.5s ease-out; }
+  @keyframes ad-target { 0%, 40% { background: color-mix(in srgb, var(--primary-color) 22%, transparent); } }
+  svg.chart a { cursor: pointer; }
+  svg.chart .dot { stroke: var(--surface-1); stroke-width: 1; }
+  svg.chart a:hover .dot { stroke: var(--text-primary); stroke-width: 1.5; }
   .ad .a-main { flex: 1; min-width: 0; }
   .ad .a-title { color: var(--primary-color); text-decoration: none; }
   .ad .a-title:hover { text-decoration: underline; }
@@ -841,7 +846,7 @@ cats.addEventListener("mouseout", e => {
   if (tr && !tr.contains(e.relatedTarget)) hideTip();
 });
 
-// ------------------------------------------------------------ produktvisning (#p/<kategori>|<modell>)
+// ------------------------------------------------------------ produktvisning (#p/<kategori>|<modell>, FINN også .../ad-<annonse-ID>)
 const listView = document.getElementById("listView"), productView = document.getElementById("productView");
 let fromList = false, listScroll = 0;
 
@@ -907,14 +912,30 @@ function finnChartSvg(p, W, H) {
     const m = w.length % 2 ? w[(w.length - 1) / 2] : (w[w.length / 2 - 1] + w[w.length / 2]) / 2;
     return `${x(q.t).toFixed(1)},${y(m).toFixed(1)}`;
   });
-  const dots = pts.map(q => `<circle cx="${x(q.t).toFixed(1)}" cy="${y(q.v).toFixed(1)}" r="4" fill="var(--series-1)" fill-opacity=".75">` +
-    `<title>${fmtDate(q.t)}: ${fmtShort(q.v)} – ${esc(q.a.title)}</title></circle>`).join("");
+  // Usynlige, større treffflater ligger under alle prikkene, så de ikke dekker en naboprikk
+  const link = (q, attrs) => `<a href="${esc(adHash(p, q.a.id))}" data-ad="${esc(q.a.id)}" tabindex="-1">` +
+    `<circle cx="${x(q.t).toFixed(1)}" cy="${y(q.v).toFixed(1)}" ${attrs}>` +
+    `<title>${fmtDate(q.t)}: ${fmtShort(q.v)} – ${esc(q.a.title)} (${dotStatus(q.a)[0].toLowerCase()})</title></circle></a>`;
+  const dots = pts.map(q => link(q, `r="11" fill="transparent"`)).join("") +
+    pts.map(q => link(q, `class="dot" r="5" fill="${dotStatus(q.a)[1]}"`)).join("");
   return `<svg class="chart" viewBox="0 0 ${W} ${H}">${grid}` +
     (med.length > 1 ? `<polyline points="${med.join(" ")}" fill="none" stroke="var(--text-secondary)" stroke-width="1.5" stroke-dasharray="4 3"/>` : "") +
     dots + `<text x="${M.l}" y="${H - 6}">${fmtDate(t0)}</text><text x="${W - M.r}" y="${H - 6}" text-anchor="end">${fmtDate(t1)}</text></svg>`;
 }
-const FINN_LEGEND = `<div class="legend"><span><i style="background:var(--series-1);border-radius:50%;width:8px"></i>Annonse</span>` +
-  `<span><i style="border-top:2px dashed var(--text-secondary);height:0;background:none"></i>Median siste 30 dager</span></div>`;
+// Prikkfarge per status. Annonser uten status er ikke sjekket ennå.
+const DOT_STATUS = {
+  aktiv: ["Aktiv", "var(--success-color)"], reservert: ["Reservert", "#8e6bd6"], solgt: ["Solgt", "var(--warning-color, #ff9800)"],
+  inaktiv: ["Inaktiv", "var(--text-secondary)"], fjernet: ["Fjernet", "var(--error-color)"], "": ["Ikke sjekket", "var(--series-1)"],
+};
+const dotKey = a => a.status || (a.reserved ? "reservert" : "");
+const dotStatus = a => DOT_STATUS[dotKey(a)];
+const adHash = (p, id) => `#p/${encodeURIComponent(p.id)}/ad-${encodeURIComponent(id)}`;
+function finnLegend(p) {   // bare statusene som finnes i grafen
+  const used = new Set(p.ads.map(dotKey));
+  return `<div class="legend">` + Object.entries(DOT_STATUS).filter(([k]) => used.has(k))
+    .map(([, [label, color]]) => `<span><i style="background:${color};border-radius:50%;width:8px"></i>${label}</span>`).join("") +
+    `<span><i style="border-top:2px dashed var(--text-secondary);height:0;background:none"></i>Median siste 30 dager</span></div>`;
+}
 
 // Status per annonse: sjekket mot finn.no (check/<id>) eller satt for hånd (ad/<id>)
 const AD_STATUS = { aktiv: "Aktiv", reservert: "Reservert", solgt: "Solgt", inaktiv: "Inaktiv", fjernet: "Fjernet" };
@@ -953,7 +974,7 @@ function finnProductHtml(p) {
       stat("Annonser", p.n) + stat("Pris (nyeste)", fmtShort(p.price)) + stat("Median", fmtShort(p.median)) +
       stat("Lav", fmtShort(p.min)) + stat("Høy", fmtShort(p.max)) + stat("Sist sett", fmtDate(p.last_seen)) +
     `</div></section>` +
-    `<section class="card"><div class="chart-box"><div class="chart-slot"></div>${FINN_LEGEND}</div></section>` +
+    `<section class="card"><div class="chart-box"><div class="chart-slot"></div></div></section>` +
     `<section class="card"><div class="card-header"><div class="heading"><h2>Annonser</h2><span class="meta">nyeste først</span></div>` +
     `<a class="ha-button" href="${esc(p.cat.url)}" target="_blank" rel="noopener" title="Åpne søket på FINN">${svgIcon(ICON.open)}<span class="label">Åpne på FINN</span></a></div>` +
     `${ads}</section>`;
@@ -1012,6 +1033,7 @@ async function adAction(row, url, body) {
     const a = current.ads.find(x => x.id === row.dataset.ad);
     Object.assign(a, { status: data.status, manual: data.manual, status_ts: data.status_ts, checked: data.checked, info: data.info });
     row.outerHTML = adHtml(a);
+    drawProductChart();   // ny farge på prikken
   } catch (err) { msg.textContent = err.message; btn.disabled = sel.disabled = false; }
 }
 productView.addEventListener("click", e => {
@@ -1037,12 +1059,28 @@ function drawProductChart() {
   const slot = productView.querySelector(".chart-slot");
   if (!slot || !current) return;
   const w = Math.max(300, Math.min(1100, Math.round(slot.clientWidth)));
-  slot.innerHTML = (isFinn(current.cat) ? finnChartSvg : chartSvg)(current, w, w < 500 ? 200 : 260);
+  const h = w < 500 ? 200 : 260;
+  slot.innerHTML = isFinn(current.cat) ? finnChartSvg(current, w, h) + finnLegend(current) : chartSvg(current, w, h);
 }
+function showAd(id) {
+  const row = [...productView.querySelectorAll(".ad")].find(r => r.dataset.ad === id);
+  if (!row) return;
+  row.scrollIntoView({ block: "center" });
+  row.classList.remove("target"); void row.offsetWidth;   // start animasjonen på nytt
+  row.classList.add("target");
+}
+// Klikk på en prikk går til annonsen i listen. replaceState: Tilbake går fortsatt til oversikten.
+productView.addEventListener("click", e => {
+  const dot = e.target.closest("svg.chart a[data-ad]");
+  if (!dot || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  history.replaceState(history.state, "", dot.getAttribute("href"));
+  showAd(dot.dataset.ad);
+});
 
 function route() {
   hideTip();
-  const m = location.hash.match(/^#p\/(.+)$/);
+  const m = location.hash.match(/^#p\/(.+?)(?:\/ad-([^/]+))?$/);
   const p = m && byId[decodeURIComponent(m[1])];
   if (p) {
     current = p;
@@ -1051,6 +1089,7 @@ function route() {
     productView.querySelector("#back").addEventListener("click", goBack);
     drawProductChart();
     scrollTo(0, 0);
+    if (m[2]) showAd(decodeURIComponent(m[2]));
     document.title = p.name + " · Prisoversikt";
     return;
   }
