@@ -1,6 +1,6 @@
 # Handover: Pricewatch som Home Assistant-app
 
-Sist oppdatert: 2026-12-21 (v1.9.2, FINN-søk uten klassifisering). Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
+Sist oppdatert: 2026-12-21 (v1.9.3, tomme Philips-kategorier). Les [AGENTS.md](AGENTS.md) først for oppbygning og regler.
 
 ## Mål
 
@@ -10,7 +10,7 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
 ## Status
 
 **Ferdig og verifisert på Home Assistant (2026-12-19)**
-- Appen er installert som `local_pricewatch` (nå v1.9.2) og kjører. Bygget med
+- Appen er installert som `local_pricewatch` (nå v1.9.3) og kjører. Bygget med
   `base-python:3.14-alpine3.24` gikk uten feil. boot: auto, ingress_panel: på (vises som **Prisoversikt**).
 - Første sync fra HA: 397 snapshots i 3 kategorier, rapport med 107 produkter.
 - Via Ingress-proxyen: `GET /` gir rapporten (med «Oppdater nå»), `GET status` gir OK, og `POST sync`
@@ -75,6 +75,10 @@ Få Pricewatch-appen (`pricewatch/`) installert og kjørende på brukerens Home 
   Gmail ble hentet og slettet fra KV.
 - v1.9.2 (2026-12-21, deployet uten backup): søk uten katalog vises som én vanlig rad, «Alle annonser», i stedet for «Ikke
   klassifisert». Gmail-filteret må utvides til å ta med Lenovo-varslene.
+- v1.9.3 (2026-12-22, deployet uten backup): en tom Philips-kategori («Beklager, vi fant ingen resultater») gjør alle
+  produktene utilgjengelige. Bakgrunn: espresso-kategorien har vært tom siden 17. desember, men EP2331/10R1 sto fortsatt
+  som tilgjengelig. Testet lokalt med et simulert tomt snapshot. Filteret `.no-results .sorry` er lagt til i
+  Philips-gruppen i changedetection. Første tomme snapshot kom 2026-12-22 kl. 00:09, og varselet ble sendt til HA.
 
 **Ikke verifisert**
 - Et ekte FINN-varsel gjennom videresendingen fra Gmail (bare bekreftelsen fra Gmail er mottatt).

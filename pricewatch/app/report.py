@@ -40,9 +40,11 @@ def build_report_data(tag: str | None) -> dict:
                 " where source = 'changedetection' order by label"):
             if tag_uuid and tag_uuid not in json.loads(tags or "[]"):
                 continue
-            # Snapshots uten produkter (f.eks. feilside/meny) sier ingenting om tilgjengelighet: hopp over dem.
+            # Snapshots uten produkter (f.eks. feilside/meny) sier ingenting om tilgjengelighet: hopp over dem,
+            # unntatt når siden selv sier at kategorien er tom (hits_total = 0). Da er alle produktene borte.
             snaps = [r[0] for r in con.execute(
-                "select ts from snapshots where watch_uuid = ? and n_products > 0 order by ts", (uuid,))]
+                "select ts from snapshots where watch_uuid = ? and (n_products > 0 or hits_total = 0)"
+                " order by ts", (uuid,))]
             if not snaps:
                 continue
             by_model: dict[str, dict[int, tuple]] = {}

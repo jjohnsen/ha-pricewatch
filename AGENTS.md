@@ -93,7 +93,10 @@ serveren alle til. I HA godtar den bare Ingress-proxyen (172.30.32.2). Endepunkt
   feil. Observasjonen blir da state `u` («uten gyldig pris»). Produkter som aldri har vært gyldige utelates.
   Regelen brukes ved rapportering (`build_report_data`) og i `history`; databasen lagrer rådata.
 - **Tilgjengelighet per snapshot:** `a` = med gyldig pris, `u` = uten gyldig pris, `x` = ikke på
-  siden. Snapshots med 0 produkter (feilside/meny) ignoreres helt.
+  siden. Snapshots med 0 produkter (feilside/meny) ignoreres helt, **unntatt** når de inneholder
+  «Beklager, vi fant ingen resultater»: da er kategorien tom, og alle produktene blir `x`. Lagres som `hits_total = 0` i
+  `snapshots`. Krever `.no-results .sorry` i filteret til Philips-gruppen i changedetection, ellers lages det ikke noe
+  snapshot av en tom side (changedetection melder bare «no filters were found»).
 - **«Salgspris»** (kolonnen) = Philips' *Foreslått utsalgspris* (veiledende) ved siste pris.
 - **Sidegrense:** hver watch følger bare `currentPage=0`, maks 12 produkter. «Ikke på siden» kan
   bety side 2. Kjent begrensning; løsningen er flere watches i samme gruppe.

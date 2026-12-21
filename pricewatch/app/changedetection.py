@@ -74,6 +74,15 @@ _NOT_NAME = re.compile(r"(stjerner|omtaler|^[\d.,()\s]+$|^renovert$|^sammenlign$
 _PRICE_LINE = re.compile(r"^(?P<label>[^\d]*?)\s*(?:kr\s*)?(?P<num>\d[\d \u00a0.]*(?:,\d{1,2})?)\s*(?:kr|,-)?$", re.IGNORECASE)
 
 
+# Teksten Philips viser når kategorien er tom (elementet «.no-results .sorry» i filteret i changedetection)
+_EMPTY = re.compile(r"^beklager, vi fant ingen resultater", re.IGNORECASE | re.MULTILINE)
+
+
+def is_empty_category(snapshot: str) -> bool:
+    """Siden sier selv at den ikke har produkter. Uten teksten kan et tomt snapshot være en feilside."""
+    return bool(_EMPTY.search("\n".join(l.strip() for l in snapshot.splitlines()))) and not parse_products(snapshot)
+
+
 def _to_float(raw: str) -> float | None:
     s = raw.strip().replace("\u00a0", " ").rstrip(",.-")
     if not s:
@@ -186,8 +195,9 @@ def sync(uuids: list[str], watches: dict, workers: int = 8) -> None:
             texts = list(pool.map(lambda ts: api_get(f"/watch/{uuid}/history/{ts}", as_json=False), new))
         for ts, text in zip(new, texts):
             products = parse_products(text)
-            con.execute("insert into snapshots (watch_uuid, ts, n_products) values (?, ?, ?)",
-                        (uuid, ts, len(products)))
+            # hits_total = 0: kategorien er tom. Ellers null for changedetection.
+            con.execute("insert into snapshots (watch_uuid, ts, n_products, hits_total) values (?, ?, ?, ?)",
+                        (uuid, ts, len(products), 0 if is_empty_category(text) else None))
             con.executemany(
                 "insert or ignore into observations (watch_uuid, ts, model, name, price, list_price)"
                 " values (?, ?, ?, ?, ?, ?)",

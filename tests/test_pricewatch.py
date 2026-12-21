@@ -1,6 +1,9 @@
 """Tester for Philips-parseren, rapportdataene og history. Kjør fra rotmappen: python -m unittest discover -s tests"""
 
+import contextlib
+import io
 import unittest
+from unittest import mock
 
 from test_finn import DbTestCase, fixture  # legger også app-mappen til sys.path
 
@@ -31,6 +34,31 @@ class ParseProductsTest(unittest.TestCase):
         text = "Navn\nAB1234/10\nForeslått utsalgspris 1.299,00 kr\n999,- \n"
         self.assertEqual(changedetection.parse_products(text)[0],
                          {"model": "AB1234/10", "name": "Navn", "list_price": 1299.0, "price": 999.0})
+
+    def test_empty_category(self):
+        self.assertTrue(changedetection.is_empty_category("\n  Beklager, vi fant ingen resultater for \n"))
+        self.assertFalse(changedetection.is_empty_category(""))                      # ukjent: kan være en feilside
+        self.assertFalse(changedetection.is_empty_category("Noe gikk galt"))
+        self.assertFalse(changedetection.is_empty_category(fixture("philips_snapshot_new.txt")))
+
+
+class SyncTest(DbTestCase):
+    def test_empty_category_is_stored(self):
+        texts = {100: "Navn\nAB1234/10\nForeslått utsalgspris 1 000 kr\n500 kr", 200: "Feilside",
+                 300: "Beklager, vi fant ingen resultater for"}
+
+        def api_get(path, as_json=True):
+            if path == "/tags":
+                return {}
+            return {str(ts): "" for ts in texts} if path.endswith("/history") else texts[int(path.rsplit("/", 1)[1])]
+        with mock.patch.object(changedetection, "api_get", api_get), contextlib.redirect_stdout(io.StringIO()):
+            changedetection.sync(["w1"], {"w1": {"title": "Espresso"}})
+        con = self.db()
+        self.addCleanup(con.close)
+        self.assertEqual(con.execute("select ts, n_products, hits_total from snapshots order by ts").fetchall(),
+                         [(100, 1, None), (200, 0, None), (300, 0, 0)])
+        [cat] = report.build_report_data(None)["categories"]
+        self.assertEqual(cat["products"][0]["timeline"], [[100, 500, 1000, "a"], [300, None, None, "x"]])
 
 
 class ReportDataTest(DbTestCase):
