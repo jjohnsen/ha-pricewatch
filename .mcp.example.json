@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ha-mcp": {
+      "type": "http",
+      "url": "http://xxx:xx/url"
+    }
+  }
+}
